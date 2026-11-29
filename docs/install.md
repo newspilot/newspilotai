@@ -86,6 +86,20 @@ variables. [`slack.md`](slack.md) has the steps:
 newspilot serve                   # Slack button clicks, on port 8000
 ```
 
+To publish, connect the site's Directus. [`directus.md`](directus.md) has the steps:
+
+```bash
+newspilot setting set my-site directus.url https://cms.example.com
+```
+
+```bash
+newspilot directus setup my-site --apply   # adds the layout and a demo author; asks for an admin token once
+```
+
+```bash
+newspilot secret set my-site directus.token
+```
+
 ## A development database with Docker
 
 `deploy/dev/docker-compose.yml` starts PostgreSQL with both roles already created:

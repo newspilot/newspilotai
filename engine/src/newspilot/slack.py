@@ -479,6 +479,21 @@ def follow_up(outcome: Outcome, client_factory: ClientFactory | None = None) -> 
             LOG.warning("Slack message not deleted: %s", e)
 
 
+def notify(sessions: sessionmaker[Session], ctx: TenantContext, text: str, *, client_factory=None, store=None) -> bool:
+    """A plain message to the site's channel (for example "article ready for review"). Never raises; False if the
+    site does not use Slack or the message could not be sent."""
+    try:
+        with tenant_session(sessions, ctx) as s:
+            cfg = config(s, store)
+        if cfg is None:
+            return False
+        (client_factory or _default_factory)(cfg.token).post_message(cfg.channel, text)
+        return True
+    except Exception as e:
+        LOG.warning("Slack message not sent: %s", e)
+        return False
+
+
 def send_test_message(sessions: sessionmaker[Session], ctx: TenantContext, *, client_factory=None, store=None) -> str:
     """Check the token and the channel by posting a short message. Returns the Slack workspace's name."""
     with tenant_session(sessions, ctx) as s:

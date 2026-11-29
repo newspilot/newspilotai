@@ -29,6 +29,11 @@
   newspilot worker once [SLUG]                  one pass (for one site, or all)
   newspilot serve [--host HOST] [--port PORT]   the web process: Slack button clicks at /slack/SLUG/interactions
   newspilot slack test SLUG                     check the site's Slack setup by posting a short message
+  newspilot directus setup SLUG [--apply]       add the publishing layout and a demo author (asks for an admin token)
+  newspilot directus sync SLUG                  read categories and authors from Directus now
+  newspilot author list SLUG                    the site's authors (from Directus), with the default marked
+  newspilot author default SLUG AUTHOR          the byline for categories without their own author
+  newspilot category author SLUG CAT AUTHOR|none   who writes for a category (several may share one author)
 
 Secret values are never accepted as command-line arguments, because those end up in shell history and process
 lists.
@@ -169,10 +174,24 @@ def main(argv: list[str] | None = None) -> int:
     serve = sub.add_parser("serve", help="run the web process (Slack button clicks)")
     serve.add_argument("--host", default="0.0.0.0", help="address to listen on (default 0.0.0.0)")  # noqa: S104
     serve.add_argument("--port", type=int, default=8000, help="port (default 8000)")
+    directus_cmd = sub.add_parser("directus").add_subparsers(dest="cmd", required=True)
+    d_setup = directus_cmd.add_parser("setup", help="add the publishing layout to the site's Directus")
+    d_setup.add_argument("slug")
+    d_setup.add_argument("--apply", action="store_true", help="make the changes (without it, only list them)")
+    directus_cmd.add_parser("sync", help="read categories and authors from Directus").add_argument("slug")
+    author_cmd = sub.add_parser("author").add_subparsers(dest="cmd", required=True)
+    author_cmd.add_parser("list", help="list the site's authors").add_argument("slug")
+    a_default = author_cmd.add_parser("default", help="set the default author")
+    a_default.add_argument("slug")
+    a_default.add_argument("author")
     slack_cmd = sub.add_parser("slack").add_subparsers(dest="cmd", required=True)
     slack_cmd.add_parser("test", help="post a test message to the site's channel").add_argument("slug")
 
     category = sub.add_parser("category").add_subparsers(dest="cmd", required=True)
+    c_author = category.add_parser("author", help="who writes for a category")
+    c_author.add_argument("slug")
+    c_author.add_argument("category")
+    c_author.add_argument("author", help="an author's slug, or none for the site's default")
     c_set = category.add_parser("set", help="add or update a category")
     c_set.add_argument("slug")
     c_set.add_argument("category")
@@ -230,6 +249,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{args.key} = {_show(value)}")
     elif args.group in ("source", "outlet", "scout"):
         _sources_command(args)
+    elif args.group in ("directus", "author") or (args.group == "category" and args.cmd == "author"):
+        _publishing_command(args)
     elif args.group in ("score", "lead", "category"):
         _ideas_command(args)
     elif args.group == "research":
@@ -286,6 +307,52 @@ def main(argv: list[str] | None = None) -> int:
         for note in r.notes:
             print(f"  {note}")
     return 0
+
+
+def _publishing_command(args) -> None:
+    from sqlalchemy import select
+
+    from newspilot import directus
+    from newspilot.db import Author
+    from newspilot.secret_store import SecretValue
+
+    sessions = _sessions()
+    ctx = _context(sessions, args.slug)
+    try:
+        if args.group == "directus" and args.cmd == "setup":
+            print("An admin token is needed once, to add collections and fields. It is not stored.")
+            token = SecretValue(_read_secret("a Directus admin token"))
+            steps = directus.setup(sessions, ctx, token, apply=args.apply)
+            for step in steps:
+                print(("  done: " if args.apply else "  would ") + step)
+            if not steps:
+                print("the layout is complete; nothing to add")
+            elif not args.apply:
+                print("run again with --apply to make these changes")
+        elif args.group == "directus":
+            with tenant_session(sessions, ctx) as s:
+                cfg = directus.config(s)
+            if cfg is None:
+                raise SystemExit(f"set {directus.URL_SETTING} and the secret {directus.ACCESS_KEY_NAME} first")
+            r = directus.sync(sessions, ctx, directus.DirectusClient(cfg.url, cfg.token))
+            print(f"{r.categories} categories, {r.authors} authors")
+            for err in r.errors:
+                print(f"  {err}")
+        elif args.group == "author" and args.cmd == "list":
+            with tenant_session(sessions, ctx) as s:
+                for a in s.scalars(select(Author).where(Author.active.is_(True)).order_by(Author.name)):
+                    marks = [m for m, on in (("default", a.is_default), ("demo: rename it", a.is_demo)) if on]
+                    print(f"{a.slug or a.external_id:<24} {a.name}" + (f"  ({', '.join(marks)})" if marks else ""))
+        elif args.group == "author":
+            with tenant_session(sessions, ctx) as s:
+                print(f"default author: {directus.set_default_author(s, args.author).name}")
+        else:
+            with tenant_session(sessions, ctx) as s:
+                author = None if args.author.lower() == "none" else args.author
+                cat = directus.set_category_author(s, args.category, author)
+                print(f"{cat.name}: " + (author or "the site's default author"))
+    except (directus.DirectusError, LookupError) as e:
+        raise SystemExit(str(e)) from e
 
 
 def _worker_command(args) -> None:

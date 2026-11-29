@@ -351,6 +351,19 @@ _DEFS += [
         "short, the article is held for an editor rather than padded.",
     ),
     SettingDef(
+        key="directus.url",
+        kind="text",
+        default=None,
+        maximum=300,
+        group="publishing",
+        label="Directus address",
+        help="Your Directus address, for example https://cms.example.com. Articles are saved there: as drafts for an "
+        "editor to publish (human approval), or published straight away where you chose auto-publish. Also store "
+        "the secret directus.token. docs/directus.md has the full setup.",
+        pattern=r"https?://[^\s/]+(/[^\s]*)?",
+        pattern_hint="use the full address, starting with https://",
+    ),
+    SettingDef(
         key="slack.channel",
         kind="text",
         default=None,
