@@ -91,6 +91,20 @@ editor; it never publishes it.
   - **Sources count once per outlet**, and the original's outlet never counts as independent.
   - **Enough to write from** means a readable original of 300+ words plus one independent report of 150+ words, or
     two independent reports of 150+ words. Otherwise the lead **waits** for more coverage.
+- **Drafting** (`newspilot.drafting`): an approved lead with ready research becomes an article.
+  - **The draft** is written by the `draft` model from the research pack only, with source texts fenced as data.
+    The prompt comes from the site profile (name, language, audience, optional `site.house_style`) and the
+    category. If the draft is under `draft.min_words`, there is one more attempt asking for more context from the
+    sources, never padding.
+  - **The line edit** by the `rewrite` model keeps every fact, quote and link. If it cuts more than 60% of the
+    words, the draft is kept instead.
+  - **All model output is cleaned** (`html_clean`): only article tags, no attributes except a link's address.
+    Links survive only if they point at a research source, one per outlet and five in all.
+  - **Storage:** the article is stored as `draft` and `humanize` revisions, so the machine's text can be compared
+    with any human edit. A draft that is still too short is held.
+  - **One article per lead**, enforced by a unique index. Regenerating adds a revision and resets approval.
+  - **Credit hooks:** `hooks.DraftHooks` (`NEWSPILOT_DRAFT_HOOKS`) let a hosted service reserve a credit before
+    the job, or pause drafting, and charge or release it afterwards. Self-hosted installs register none.
 - **Quality gate:** a fact check against the source pack by a different model family from the writer, plus
   deterministic checks (length, banned phrases, attribution).
 - **Originality:** an information-gain hold, similarity limits against each source, and a cap on quote length.

@@ -203,6 +203,17 @@ _DEFS = [
         "city.' Story ideas are scored against this, so be specific about what is in and out of scope.",
     ),
     SettingDef(
+        key="site.house_style",
+        kind="text",
+        default="",
+        maximum=2000,
+        group="site",
+        label="House style (optional)",
+        help="How your articles should read, in your own words: tone, spelling, how you write dates, numbers, "
+        "money and names, words to avoid. It is added to the writer's instructions. Leave empty for a clear, "
+        "neutral news style.",
+    ),
+    SettingDef(
         key="leads.daily_ideas",
         kind="int",
         default=None,
@@ -272,6 +283,19 @@ _DEFS += [
         help="Story ideas scoring below this are skipped rather than sent to editors. The score adds up reader "
         "interest (0-3), whether it is real news (0-3) and whether readers would search for it (0-4), minus 3 if "
         "the site covered the same event in the last three days.",
+    ),
+    SettingDef(
+        key="draft.min_words",
+        kind="int",
+        default=400,
+        minimum=100,
+        maximum=5000,
+        group="scouting",
+        scope="operator",
+        level="advanced",
+        label="Shortest article (words)",
+        help="A draft shorter than this gets one more attempt with more context from the sources. If it is still "
+        "short, the article is held for an editor rather than padded.",
     ),
     SettingDef(
         key="scout.max_age_hours",

@@ -23,6 +23,7 @@
   newspilot category mode SLUG CAT human|auto|site   who approves articles in this category ("site" follows the site)
   newspilot research run SLUG LEAD_ID           gather sources for an approved lead (needs an Exa key)
   newspilot research show SLUG LEAD_ID          the sources gathered, and whether they are enough to write from
+  newspilot draft run SLUG LEAD_ID [--regenerate]   write and line-edit the article (needs an AI key)
 
 Secret values are never accepted as command-line arguments, because those end up in shell history and process
 lists.
@@ -144,6 +145,12 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("slug")
         p.add_argument("lead_id", type=uuid.UUID)
 
+    draft_cmd = sub.add_parser("draft").add_subparsers(dest="cmd", required=True)
+    d_run = draft_cmd.add_parser("run", help="draft an approved, researched lead")
+    d_run.add_argument("slug")
+    d_run.add_argument("lead_id", type=uuid.UUID)
+    d_run.add_argument("--regenerate", action="store_true", help="write a new revision of an existing article")
+
     category = sub.add_parser("category").add_subparsers(dest="cmd", required=True)
     c_set = category.add_parser("set", help="add or update a category")
     c_set.add_argument("slug")
@@ -206,6 +213,20 @@ def main(argv: list[str] | None = None) -> int:
         _ideas_command(args)
     elif args.group == "research":
         _research_command(args)
+    elif args.group == "draft":
+        from newspilot import drafting
+        from newspilot.llm.client import LLMClient
+
+        sessions = _sessions()
+        try:
+            r = drafting.draft_lead(
+                sessions, _context(sessions, args.slug), args.lead_id, LLMClient(), regenerate=args.regenerate
+            )
+        except drafting.DraftError as e:
+            raise SystemExit(str(e)) from e
+        print(f"{r.status}: article {r.article_id or '-'}, {r.words} words")
+        for note in r.notes:
+            print(f"  {note}")
     return 0
 
 

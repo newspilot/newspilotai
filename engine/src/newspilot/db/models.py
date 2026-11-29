@@ -207,6 +207,8 @@ class Lead(Base):
     research_status: Mapped[str | None] = mapped_column(String(16))
     research_note: Mapped[str | None] = mapped_column(Text)
     researched_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # The last drafting attempt (migration 0008): why it paused or failed, if it did.
+    draft_note: Mapped[str | None] = mapped_column(Text)
     # Who approved the story idea (for example in Slack). Always a person.
     approved_by: Mapped[str | None] = mapped_column(Text)
     approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))

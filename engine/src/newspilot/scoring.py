@@ -221,7 +221,9 @@ def run(sessions: sessionmaker[Session], ctx: TenantContext, llm: Completer) -> 
         out.expired = len(stale)
         items = [
             _Item(lead.id, lead.title, lead.summary or "", lead.outlet or "", lead.created_at)
-            for lead in s.scalars(select(Lead).where(Lead.status == "new").order_by(Lead.created_at).limit(MAX_PER_RUN))
+            for lead in s.scalars(
+                select(Lead).where(Lead.status == "new").order_by(Lead.created_at, Lead.id).limit(MAX_PER_RUN)
+            )
         ]
     if not items:
         return out
