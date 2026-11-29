@@ -13,6 +13,13 @@ from dataclasses import dataclass
 from typing import Any
 
 KINDS = ("int", "bool", "text", "int_map")
+# site: the site owner sees and changes it. operator: whoever runs the installation (on a self-hosted install that is
+# the site owner too; on the hosted service it is NewsPilot AI, and customers do not see it).
+SCOPES = ("site", "operator")
+# basic: on the main settings page. advanced: behind "More options".
+LEVELS = ("basic", "advanced")
+# At most this many basic site settings. See docs/settings.md before raising it.
+SITE_BASIC_BUDGET = 12
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,99}$")
 
 
@@ -30,6 +37,12 @@ class SettingDef:
     group: str
     minimum: int | None = None
     maximum: int | None = None
+    scope: str = "site"
+    level: str = "basic"
+
+    def __post_init__(self) -> None:
+        if self.kind not in KINDS or self.scope not in SCOPES or self.level not in LEVELS:
+            raise ValueError(f"{self.key}: invalid kind, scope or level")
 
     def coerce(self, value: Any) -> Any:
         """Validate a value (also accepts strings, as typed on the command line). None means "not set"."""
@@ -118,6 +131,7 @@ _DEFS = [
         default={},
         minimum=1,
         group="publishing",
+        level="advanced",  # also shown per category on the Categories page
         label="New articles per day, by category",
         help="Limits for individual categories, as category=number pairs (for example: results=6, analysis=2). "
         "Categories not listed have no limit of their own. The site-wide limit still applies.",
@@ -128,6 +142,7 @@ _DEFS = [
         default=None,
         minimum=1,
         group="publishing",
+        level="advanced",
         label="New articles per day from one source outlet",
         help="The most new articles in any 24 hours whose lead came from the same outlet (website). Empty means "
         "no limit. Leaning heavily on one outlet's reporting is the pattern that looks most like republishing.",
@@ -139,6 +154,7 @@ _DEFS = [
         minimum=0,
         maximum=24 * 60,
         group="publishing",
+        level="advanced",
         label="Minutes between new articles",
         help="The shortest time between two new articles going live. Empty means no gap. Spacing articles out "
         "avoids bursts of many pages at once.",
@@ -146,6 +162,11 @@ _DEFS = [
 ]
 
 REGISTRY: dict[str, SettingDef] = {d.key: d for d in _DEFS}
+
+
+def for_site_owner(*, include_advanced: bool = True) -> list[SettingDef]:
+    """The settings a site owner sees (the hosted service shows only these; operator settings stay hidden)."""
+    return [d for d in _DEFS if d.scope == "site" and (include_advanced or d.level == "basic")]
 
 
 def definition(key: str) -> SettingDef | None:

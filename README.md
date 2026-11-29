@@ -50,7 +50,7 @@ for the first release. The full list, with the status of each, is in [`docs/inst
 | Path | What |
 |---|---|
 | `engine/` | The Python engine: tenancy, storage, pipeline, quality gates, publish adapters |
-| `docs/` | Architecture, roadmap and design notes |
+| `docs/` | Architecture, install guide, settings design, roadmap |
 | `ee/` | Code for the hosted service only, under a separate commercial licence (empty for now) |
 
 Everything a single site needs, including every quality gate, is open source. Subject-specific behaviour

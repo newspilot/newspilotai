@@ -45,3 +45,35 @@ def test_cli_settings_list_shows_help_and_no_limits_by_default():
     out = render_settings([SettingView(d, d.default, False) for d in settings_registry.REGISTRY.values()])
     assert "PUBLISHING PACE" in out and "Google" in out
     assert out.count("current: not set (no limit)") == len(settings_registry.by_group()["publishing"])
+
+
+def test_neutral_check_catches_plurals(tmp_path):
+    words = (
+        "Compare the new " + "smart" + "phones and count the " + "wick" + "ets.\n"
+    )  # split: this file is scanned too
+    (tmp_path / "prompt.txt").write_text(words)
+    assert len(check_neutral.scan(tmp_path)) == 2
+    (tmp_path / "prompt.txt").write_text(words.rstrip("\n") + "  <!-- neutral: ok -->\n")
+    assert check_neutral.scan(tmp_path) == []
+
+
+def test_site_settings_stay_few():
+    """Customers must be able to read every setting on one page. See docs/settings.md before raising the budget."""
+    from newspilot import settings_registry as r
+
+    basic = r.for_site_owner(include_advanced=False)
+    assert len(basic) <= r.SITE_BASIC_BUDGET, f"{len(basic)} basic site settings; the budget is {r.SITE_BASIC_BUDGET}"
+    for d in r.REGISTRY.values():
+        assert d.help and d.label, f"{d.key} needs a label and help text"
+        assert d.default in (None, {}, [], False) or d.scope == "operator" or d.kind in ("bool", "text"), (
+            f"{d.key}: a site setting's default must be safe (off or empty) unless it is a switch or text"
+        )
+
+
+def test_settings_are_documented():
+    """Every registered setting appears in docs/settings.md, so the design page stays true."""
+    from newspilot import settings_registry as r
+
+    doc = (ROOT / "docs" / "settings.md").read_text()
+    missing = [k for k in r.REGISTRY if f"`{k}`" not in doc]
+    assert not missing, f"add these to docs/settings.md: {missing}"

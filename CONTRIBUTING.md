@@ -15,6 +15,9 @@ and discussion are welcome.
    commit with gitleaks, and you can run the same scan locally with `pre-commit`.
 4. **Every table that holds tenant data has a `tenant_id` and row-level security.** The tenancy tests fail if a
    table does not.
+5. **Settings stay few.** Prefer automatic behaviour over a new setting. Tuning knobs are operator settings, and
+   connections, lists and people get their own pages. There is a budget of 12 basic site settings, enforced by a
+   test. Read [`docs/settings.md`](docs/settings.md) before adding one.
 
 ## Workflow
 
