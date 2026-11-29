@@ -48,6 +48,6 @@ keeping them apart.
 ```bash
 newspilot db upgrade
 newspilot tenant create my-site "My Site"
-newspilot secret set my-site llm.api_key        # prompts for the value; it is never echoed or logged
+newspilot secret set my-site openrouter.api_key # prompts for the value; it is never echoed or logged
 newspilot secret list my-site
 ```

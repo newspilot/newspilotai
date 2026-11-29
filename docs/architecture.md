@@ -30,6 +30,26 @@ cannot drift apart.
 - Application code goes through `TenantContext`. Tests seed two tenants and assert that neither can read or
   write the other's rows, and that every table with a `tenant_id` column has a forced policy.
 
+## AI models
+
+Every model call goes through one client (`newspilot.llm.client.LLMClient`):
+
+- **Routing:** the active `ModelRouter` picks the model for each pipeline step (`draft`, `rewrite`, `review`,
+  `seo`, `image_check`, `image`). The default router reads the `models.<step>` operator settings, falling back to
+  each step's default. Another installation can plug in its own router by setting
+  `NEWSPILOT_MODEL_ROUTER=package.module:attribute`, for example to choose models centrally and run A/B tests. The
+  core never depends on that code.
+- **Keys:** the site's own key (secret `openrouter.api_key`, bring-your-own-key) is used if present, else the
+  installation's (`NEWSPILOT_OPENROUTER_API_KEY`). A site key the provider rejects is marked invalid, and the engine
+  never switches to the installation's key in its place.
+- **Retries:** network errors, 429 and 5xx responses are retried up to three times with backoff. An empty reply is
+  retried once, with a larger token budget if the model hit its limit.
+- **Usage records:** every attempt is written to `usage_records` in its own transaction, with tokens, cost,
+  latency, model, variant and whose key paid. Records are append-only and are never used to block anything.
+- **Signals for comparing variants:** `llm.usage.for_article()` gives cost per article, including work on its lead.
+  `signals.edit_share()` measures how much of the AI's text an editor changed before approving it.
+  `signals.report()` combines them with the outcome.
+
 ## Pipeline
 
 ```

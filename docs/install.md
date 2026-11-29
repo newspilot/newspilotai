@@ -47,7 +47,7 @@ export NEWSPILOT_MASTER_KEY=$(newspilot secret new-master-key)   # store this sa
 
 newspilot db upgrade
 newspilot tenant create my-site "My Site"
-newspilot secret set my-site llm.api_key        # prompts for the value; it is never echoed
+newspilot secret set my-site openrouter.api_key # prompts for the value; it is never echoed
 newspilot setting list my-site                  # publishing settings, with help text
 ```
 
