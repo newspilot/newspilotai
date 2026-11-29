@@ -45,15 +45,34 @@ def source_hash(url: str) -> str:
 
 
 def get_or_create(
-    session: Session, *, source_url: str, title: str, summary: str | None = None, score: float | None = None
+    session: Session,
+    *,
+    source_url: str,
+    title: str,
+    summary: str | None = None,
+    score: float | None = None,
+    source_id=None,
+    published_at=None,
+    outlet: str | None = None,
+    link_only: bool = False,
 ) -> tuple[Lead, bool]:
-    """The lead for this source item, and whether it was created now. Safe to call repeatedly."""
+    """The lead for this source item, and whether it was created now. Safe to call repeatedly: an existing lead
+    is returned unchanged."""
     ctx = current_context(session)
     key = source_hash(source_url)
     stmt = (
         insert(Lead)
         .values(
-            tenant_id=ctx.tenant_id, source_url=source_url, source_hash=key, title=title, summary=summary, score=score
+            tenant_id=ctx.tenant_id,
+            source_url=source_url,
+            source_hash=key,
+            title=title,
+            summary=summary,
+            score=score,
+            source_id=source_id,
+            published_at=published_at,
+            outlet=outlet,
+            link_only=link_only,
         )
         .on_conflict_do_nothing(index_elements=[Lead.tenant_id, Lead.source_hash])
         .returning(Lead.id)

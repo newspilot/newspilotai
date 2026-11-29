@@ -191,6 +191,11 @@ class Lead(Base):
     summary: Mapped[str | None] = mapped_column(Text)
     score: Mapped[float | None] = mapped_column()
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="new")
+    # Where it came from (migration 0005). link_only: the outlet's text must never be fetched or used.
+    source_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    published_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    outlet: Mapped[str | None] = mapped_column(String(253))
+    link_only: Mapped[bool] = mapped_column(nullable=False, server_default="false")
     # Who approved the story idea (for example in Slack). Always a person.
     approved_by: Mapped[str | None] = mapped_column(Text)
     approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
@@ -285,3 +290,43 @@ class UsageRecord(Base):
     ok: Mapped[bool] = mapped_column(nullable=False)
     error: Mapped[str | None] = mapped_column(Text)
     request_id: Mapped[str | None] = mapped_column(Text)
+
+
+# ── Sources and outlets (migration 0005) ───────────────────────────────────────────────────────────────────────────
+
+OUTLET_RULES = ("allow", "block", "link_only")
+
+
+class Source(Base):
+    """A feed the site watches for story ideas."""
+
+    __tablename__ = "sources"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, server_default="feed")
+    enabled: Mapped[bool] = mapped_column(nullable=False, server_default="true")
+    etag: Mapped[str | None] = mapped_column(Text)
+    last_modified: Mapped[str | None] = mapped_column(Text)
+    last_fetched_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    last_status: Mapped[str | None] = mapped_column(String(40))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    created_at: Mapped[dt.datetime] = _now()
+    updated_at: Mapped[dt.datetime] = _now()
+
+
+class OutletRule(Base):
+    """A site's decision about one outlet (domain): allow, block, or link_only."""
+
+    __tablename__ = "outlet_rules"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), primary_key=True)
+    domain: Mapped[str] = mapped_column(String(253), primary_key=True)
+    rule: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    updated_by: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[dt.datetime] = _now()
+    updated_at: Mapped[dt.datetime] = _now()

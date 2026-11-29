@@ -56,6 +56,7 @@ NewsPilot AI chooses the models and tests them against each other.
 
 | Setting | What it is | Default |
 |---|---|---|
+| `scout.max_age_hours` | Feed items older than this are skipped as no longer news | `72` |
 | `models.draft` | Model that writes the article from the research pack | `openai/gpt-6-luna-pro` |
 | `models.rewrite` | Model that edits the draft into the house style | `anthropic/claude-haiku-5.5` |
 | `models.review` | Model that checks the article against its sources (use a different family from drafting) | `anthropic/claude-haiku-5.5` |

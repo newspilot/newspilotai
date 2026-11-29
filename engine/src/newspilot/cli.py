@@ -9,6 +9,13 @@
   newspilot secret list SLUG                    list secrets (names, status, fingerprints; never values)
   newspilot setting list SLUG                   show the site's settings, with their help text
   newspilot setting set SLUG KEY VALUE          change a setting ("none" clears it back to its default)
+  newspilot source add SLUG URL [--name NAME]   watch a feed for story ideas
+  newspilot source list SLUG                    feeds, with their last fetch status
+  newspilot source enable|disable|remove SLUG ID
+  newspilot outlet set SLUG DOMAIN RULE         allow, block or link_only (cite and link, never use the text)
+  newspilot outlet list SLUG
+  newspilot outlet remove SLUG DOMAIN
+  newspilot scout run SLUG                      read every enabled feed now and create leads
 
 Secret values are never accepted as command-line arguments, because those end up in shell history and process
 lists.
@@ -20,8 +27,9 @@ import argparse
 import getpass
 import sys
 import textwrap
+import uuid
 
-from newspilot import config, migrations, settings, settings_registry
+from newspilot import config, migrations, scout, settings, settings_registry, sources
 from newspilot.db import Tenant, make_engine, make_session_factory
 from newspilot.secret_store import LocalKeyProvider, SecretStore, new_master_key
 from newspilot.tenancy import TenantContext, active_tenant_ids, create_tenant, tenant_id_for_slug, tenant_session
@@ -79,6 +87,31 @@ def main(argv: list[str] | None = None) -> int:
     g_set.add_argument("key")
     g_set.add_argument("value")
 
+    source = sub.add_parser("source").add_subparsers(dest="cmd", required=True)
+    o_add = source.add_parser("add", help="watch a feed")
+    o_add.add_argument("slug")
+    o_add.add_argument("url")
+    o_add.add_argument("--name")
+    source.add_parser("list", help="list feeds").add_argument("slug")
+    for cmd in ("enable", "disable", "remove"):
+        p = source.add_parser(cmd, help=f"{cmd} a feed")
+        p.add_argument("slug")
+        p.add_argument("source_id", type=uuid.UUID)
+
+    outlet = sub.add_parser("outlet").add_subparsers(dest="cmd", required=True)
+    r_set = outlet.add_parser("set", help="set a rule for an outlet (domain)")
+    r_set.add_argument("slug")
+    r_set.add_argument("domain")
+    r_set.add_argument("rule", choices=["allow", "block", "link_only"])
+    r_set.add_argument("--note")
+    outlet.add_parser("list", help="list outlet rules").add_argument("slug")
+    r_rm = outlet.add_parser("remove", help="remove an outlet rule")
+    r_rm.add_argument("slug")
+    r_rm.add_argument("domain")
+
+    scouting = sub.add_parser("scout").add_subparsers(dest="cmd", required=True)
+    scouting.add_parser("run", help="scout every enabled feed now").add_argument("slug")
+
     args = parser.parse_args(argv)
 
     if args.group == "db":
@@ -123,7 +156,55 @@ def main(argv: list[str] | None = None) -> int:
         except settings.InvalidSettingError as e:
             raise SystemExit(str(e)) from e
         print(f"{args.key} = {_show(value)}")
+    elif args.group in ("source", "outlet", "scout"):
+        _sources_command(args)
     return 0
+
+
+def _sources_command(args) -> None:
+    sessions = _sessions()
+    ctx = _context(sessions, args.slug)
+    if args.group == "scout":
+        for r in scout.run_all(sessions, ctx):
+            skipped = ", ".join(f"{k} {v}" for k, v in sorted(r.skipped.items())) or "none"
+            print(
+                f"{r.source_id}\t{r.status}\tnew leads {r.new_leads}\tskipped: {skipped}"
+                + (f"\t{r.error}" if r.error else "")
+            )
+        return
+    with tenant_session(sessions, ctx) as s:
+        if args.group == "source" and args.cmd == "add":
+            try:
+                src = sources.add(s, args.url, args.name)
+            except ValueError as e:
+                raise SystemExit(str(e)) from e
+            print(f"watching {src.url} ({src.id})")
+        elif args.group == "source" and args.cmd == "list":
+            for src in sources.all_sources(s):
+                state = "on" if src.enabled else "off"
+                last = f"{src.last_status or 'never fetched'}"
+                if src.consecutive_failures:
+                    last += f" ({src.consecutive_failures} failures in a row)"
+                print(f"{src.id}\t{state}\t{src.url}\t{last}")
+        elif args.group == "source" and args.cmd in ("enable", "disable"):
+            try:
+                sources.set_enabled(s, args.source_id, args.cmd == "enable")
+            except LookupError as e:
+                raise SystemExit(str(e)) from e
+            print(f"source {args.cmd}d")
+        elif args.group == "source" and args.cmd == "remove":
+            print("removed" if sources.remove(s, args.source_id) else "no such source")
+        elif args.group == "outlet" and args.cmd == "set":
+            try:
+                rule = sources.set_rule(s, args.domain, args.rule, args.note)
+            except ValueError as e:
+                raise SystemExit(str(e)) from e
+            print(f"{rule.domain}: {rule.rule}")
+        elif args.group == "outlet" and args.cmd == "list":
+            for rule in sources.all_rules(s):
+                print(f"{rule.domain}\t{rule.rule}\t{rule.note or ''}")
+        elif args.group == "outlet" and args.cmd == "remove":
+            print("removed" if sources.remove_rule(s, args.domain) else "no rule for that domain")
 
 
 def _show(value) -> str:

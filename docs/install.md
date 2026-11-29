@@ -49,6 +49,9 @@ newspilot db upgrade
 newspilot tenant create my-site "My Site"
 newspilot secret set my-site openrouter.api_key # prompts for the value; it is never echoed
 newspilot setting list my-site                  # publishing settings, with help text
+newspilot source add my-site https://example.org/feed.xml --name "Example"
+newspilot outlet set my-site paywalled.example link_only   # cite and link, never use the text
+newspilot scout run my-site                     # read the feeds now and create leads
 ```
 
 Keep the master key in your host's secret manager or a git-ignored env file, never in the repository. Back it up

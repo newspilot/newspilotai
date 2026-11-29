@@ -59,6 +59,17 @@ scout → score → research → draft → humanize → quality gate → informa
 Every step records what it did, what it cost and why. Any step that cannot decide holds the article for an
 editor; it never publishes it.
 
+- **Scouting** (`newspilot.scout`): each enabled source (a feed) is fetched with `newspilot.fetch`, and fresh
+  items become leads, once each. The fetcher:
+  - only connects to **public addresses**, including every redirect target, so a feed address cannot point the
+    server at internal systems;
+  - **respects robots.txt** (RFC 9309) and identifies itself as `NewsPilotAI`;
+  - honours conditional requests, a size cap and a timeout.
+
+  Items older than `scout.max_age_hours` are skipped, and undated items are judged by any full date in their
+  address. **Outlet rules** decide per domain: `block` (never used), `link_only` (can be a lead and be cited, but
+  its text is never fetched or used) or `allow`. A feed that sends `tdm-reservation: 1` makes its own items
+  link-only. No language is assumed.
 - **Research:** at least two independent sources, or one source plus first-party data.
 - **Quality gate:** a fact check against the source pack by a different model family from the writer, plus
   deterministic checks (length, banned phrases, attribution).
