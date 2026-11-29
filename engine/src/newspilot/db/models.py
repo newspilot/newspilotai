@@ -209,6 +209,9 @@ class Lead(Base):
     researched_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     # The last drafting attempt (migration 0008): why it paused or failed, if it did.
     draft_note: Mapped[str | None] = mapped_column(Text)
+    # Retries by the worker (migration 0010): research and drafting share this counter.
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    next_attempt_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     # Who approved the story idea (for example in Slack). Always a person.
     approved_by: Mapped[str | None] = mapped_column(Text)
     approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
@@ -395,3 +398,20 @@ class ArticleCheck(Base):
     reason: Mapped[str | None] = mapped_column(Text)
     findings: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     checked_at: Mapped[dt.datetime] = _now()
+
+
+# ── Worker (migration 0010) ────────────────────────────────────────────────────────────────────────────────────────
+
+
+class TenantSchedule(Base):
+    """A site's schedule: who is working on it now (a lease), and when it was last scouted."""
+
+    __tablename__ = "tenant_schedule"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), primary_key=True)
+    locked_by: Mapped[str | None] = mapped_column(Text)
+    lease_until: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    last_scout_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    last_score_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    last_run_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    last_run_note: Mapped[str | None] = mapped_column(Text)

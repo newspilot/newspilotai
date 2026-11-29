@@ -60,10 +60,24 @@ newspilot secret set my-site exa.api_key        # news search for research (or N
 newspilot research run my-site <lead id>        # gather sources for an approved idea
 newspilot draft run my-site <lead id>           # write and line-edit the article
 newspilot check run my-site <article id>        # quality check: fix, then send to review or hold
+newspilot worker run                            # or let the worker do all of the above, on a schedule
 ```
 
 Keep the master key in your host's secret manager or a git-ignored env file, never in the repository. Back it up
 separately from the database: without it, the stored keys cannot be decrypted.
+
+## Running it day to day
+
+Run the worker as a long-running process next to the database. It does the scouting, scoring, research, drafting
+and checks for every site, on its own schedule:
+
+```bash
+newspilot worker run              # a pass every minute; stops cleanly on Ctrl+C or SIGTERM
+newspilot worker once my-site     # or a single pass, for testing
+```
+
+On a host such as Coolify, use `newspilot worker run` as the start command, with the same environment variables.
+You can run more than one worker: a site is only ever worked on by one of them at a time.
 
 ## A development database with Docker
 

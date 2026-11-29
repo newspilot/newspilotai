@@ -351,6 +351,19 @@ _DEFS += [
         "short, the article is held for an editor rather than padded.",
     ),
     SettingDef(
+        key="schedule.scout_minutes",
+        kind="int",
+        default=180,
+        minimum=10,
+        maximum=24 * 60,
+        group="scouting",
+        scope="operator",
+        level="advanced",
+        label="Minutes between scouting runs",
+        help="How often the worker reads the site's sources for new story ideas. Scoring, research, drafting and "
+        "checks run on every pass of the worker, whenever there is something for them to do.",
+    ),
+    SettingDef(
         key="scout.max_age_hours",
         kind="int",
         default=72,

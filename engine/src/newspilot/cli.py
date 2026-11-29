@@ -25,6 +25,8 @@
   newspilot research show SLUG LEAD_ID          the sources gathered, and whether they are enough to write from
   newspilot draft run SLUG LEAD_ID [--regenerate]   write and line-edit the article (needs an AI key)
   newspilot check run SLUG ARTICLE_ID           quality check: fix, then pass to review, auto-approve, or hold
+  newspilot worker run [--tick SECONDS]         run every site's pipeline, pass after pass (stop with Ctrl+C)
+  newspilot worker once [SLUG]                  one pass (for one site, or all)
 
 Secret values are never accepted as command-line arguments, because those end up in shell history and process
 lists.
@@ -157,6 +159,11 @@ def main(argv: list[str] | None = None) -> int:
     k_run.add_argument("slug")
     k_run.add_argument("article_id", type=uuid.UUID)
 
+    worker_cmd = sub.add_parser("worker").add_subparsers(dest="cmd", required=True)
+    w_run = worker_cmd.add_parser("run", help="run the worker until stopped")
+    w_run.add_argument("--tick", type=float, default=60.0, help="seconds between passes (default 60)")
+    worker_cmd.add_parser("once", help="one pass").add_argument("slug", nargs="?")
+
     category = sub.add_parser("category").add_subparsers(dest="cmd", required=True)
     c_set = category.add_parser("set", help="add or update a category")
     c_set.add_argument("slug")
@@ -219,6 +226,8 @@ def main(argv: list[str] | None = None) -> int:
         _ideas_command(args)
     elif args.group == "research":
         _research_command(args)
+    elif args.group == "worker":
+        _worker_command(args)
     elif args.group == "check":
         from newspilot import gate
         from newspilot.llm.client import LLMClient
@@ -251,6 +260,39 @@ def main(argv: list[str] | None = None) -> int:
         for note in r.notes:
             print(f"  {note}")
     return 0
+
+
+def _worker_command(args) -> None:
+    import logging
+    import signal
+    import threading
+
+    from newspilot import worker
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    sessions = _sessions()
+    if args.cmd == "once":
+        if args.slug:
+            tenant_id = tenant_id_for_slug(sessions, args.slug)
+            if tenant_id is None:
+                raise SystemExit(f"no tenant with slug {args.slug!r}")
+            runs = [worker.run_site(sessions, tenant_id, worker.Deps().resolved())]
+        else:
+            runs = worker.run_once(sessions)
+        for r in runs:
+            if not r.claimed:
+                print(f"{r.tenant_id}: another worker is on this site right now")
+                continue
+            print(f"{r.tenant_id}: " + (", ".join(f"{k} {v}" for k, v in sorted(r.done.items())) or "nothing to do"))
+            for err in r.errors:
+                print(f"  error: {err}")
+        return
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    print(f"worker started ({worker.worker_id()}); a pass every {args.tick:g} seconds. Stop with Ctrl+C.")
+    worker.run_forever(sessions, tick_seconds=args.tick, stop=stop)
+    print("worker stopped")
 
 
 def _research_command(args) -> None:
