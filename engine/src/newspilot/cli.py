@@ -145,7 +145,16 @@ def render_settings(views) -> str:
         out += [title.upper(), ""]
         out += [wrap.fill(p) + "\n" for p in intro.split("\n\n") if p]
         for v in items:
-            out.append(f"  {v.definition.label}  [{v.definition.key}]")
+            tags = [
+                t
+                for t in (
+                    v.definition.level == "advanced" and "advanced",
+                    v.definition.scope == "operator" and "operator",
+                )
+                if t
+            ]
+            suffix = f"  ({', '.join(tags)})" if tags else ""
+            out.append(f"  {v.definition.label}  [{v.definition.key}]{suffix}")
             out.append(f"    current: {_show(v.value)}")
             out.append(wrap.fill(v.definition.help))
             out.append("")

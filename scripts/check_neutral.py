@@ -20,13 +20,15 @@ from pathlib import Path
 DENYLIST = [
     # sport
     "cricket", "ipl", "icc", "bcci", "odi", "t20", "football", "soccer", "fifa", "nba", "nfl", "rugby",
-    "tennis", "olympics", "batsman", "wicket",
+    "tennis", "olympics", "batsman", "batter", "bowler", "wicket", "innings", "playing xi", "match report",
+    "transfer window",
     # consumer technology
-    "smartphone", "gadget", "chipset", "snapdragon", "unboxing", "spec sheet",
+    "smartphone", "gadget", "laptop", "chipset", "snapdragon", "unboxing", "spec sheet",
     # one market
-    "price in india",
+    "price in india", "india", "indian", "rupee",
 ]
-PATTERN = re.compile(r"\b(?:" + "|".join(re.escape(w) for w in DENYLIST) + r")\b", re.IGNORECASE)
+# Plurals count too ("smartphones", "wickets").
+PATTERN = re.compile(r"\b(?:" + "|".join(re.escape(w) for w in DENYLIST) + r")(?:e?s)?\b", re.IGNORECASE)
 SUFFIXES = {".py", ".sql", ".txt", ".md", ".json", ".yaml", ".yml", ".toml", ".jinja", ".j2", ".html"}
 SKIP_DIRS = {".venv", "venv", "__pycache__", ".pytest_cache", ".ruff_cache", "node_modules", "build", "dist"}
 MARKER = "neutral: ok"
