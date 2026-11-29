@@ -58,6 +58,7 @@ NewsPilot AI chooses the models and tests them against each other.
 
 | Setting | What it is | Default |
 |---|---|---|
+| `schedule.scout_minutes` | How often the worker reads the site's sources | `180` |
 | `scout.max_age_hours` | Feed items older than this are skipped as no longer news | `72` |
 | `quality.min_score` | The lowest quality score (0 to 100) that passes; below it, or with a must-fix problem, the article is held | `60` |
 | `info_gain.min` | The lowest information gain (0 to 5) that passes; below it the article is held as adding too little | `2` |

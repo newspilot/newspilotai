@@ -10,6 +10,7 @@ Each phase ends with an evidence gate: the next phase starts only once the previ
 - Usage and cost recorded per article (no spending caps), and model routing with a pluggable router
 - Publishing limits as optional site settings, with help text (no limits in code)
 - Pipeline steps: scout (done: sources, outlet rules, safe fetcher), score (done), research (done), draft (done), quality gate and information-gain hold (done)
+- The worker: one process runs every site's steps on a schedule, with retries (done)
 - Licensed-image pipeline with stored provenance
 - The worker (runs each site's steps on a schedule, with retries)
 - Publishing: a built-in simple website and a Directus connector

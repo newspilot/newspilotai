@@ -1,0 +1,332 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""The worker: runs every site's pipeline on a schedule. One command, no extra services.
+
+    newspilot worker run          # every minute, for every active site, do whatever is due
+
+On each pass, for each site:
+1. **Claim the site** with a lease (tenant_schedule). Two workers never work on the same site at once, and a lease
+   left by a crashed worker runs out after LEASE_MINUTES.
+2. **Scout** if schedule.scout_minutes have passed since the last scout.
+3. **Score** new story ideas: right after a scout, and otherwise at most every SCORE_RETRY_MINUTES (so a model
+   outage is not hammered every minute).
+4. **Research** approved ideas. "Waiting for more coverage" is tried again after COVERAGE_RETRY_HOURS.
+5. **Draft** ideas whose research is ready. A failure is tried again after FAILURE_RETRY_HOURS. A site that is out of
+   credits (hosted service) is asked again later, and that never counts as a try.
+6. **Quality-check** new drafts. If the review could not run, it is tried again after FAILURE_RETRY_HOURS; the gate
+   holds the article after three tries.
+
+Research and drafting share one counter per idea: after MAX_TRIES tries in all, the idea expires with a note. The
+retry times and the limit are the ones the earlier bots used.
+
+Every step is wrapped, so one failing step or site never stops the rest. Each step does its own network calls
+outside database transactions, as the step modules require.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import logging
+import os
+import socket
+import threading
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlalchemy import func, or_, select, true, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session, sessionmaker
+
+from newspilot import audit, drafting, gate, research, scoring, scout, settings
+from newspilot.db.models import Article, ArticleCheck, Lead, TenantSchedule
+from newspilot.tenancy import TenantContext, active_tenant_ids, tenant_session
+
+LOG = logging.getLogger("newspilot.worker")
+
+LEASE_MINUTES = 30
+COVERAGE_RETRY_HOURS = 4
+FAILURE_RETRY_HOURS = 1
+MAX_TRIES = 3
+TICK_SECONDS = 60
+SCORE_RETRY_MINUTES = 15
+PER_STEP_LIMIT = 10  # leads or articles handled per step per pass, so one site cannot starve the others
+ACTOR = "system:worker"
+
+
+@dataclass
+class Deps:
+    """What the worker calls out to. Defaults are the real clients; tests pass fakes."""
+
+    llm: Any = None
+    fetcher: Any = None
+    search: Any = None
+
+    def resolved(self) -> Deps:
+        from newspilot.fetch import Fetcher
+        from newspilot.llm.client import LLMClient
+        from newspilot.search import ExaSearch
+
+        return Deps(self.llm or LLMClient(), self.fetcher or Fetcher(), self.search or ExaSearch())
+
+
+@dataclass
+class SiteRun:
+    tenant_id: uuid.UUID
+    claimed: bool = True
+    done: dict[str, int] = field(default_factory=dict)
+    errors: list[str] = field(default_factory=list)
+
+    def count(self, step: str, n: int = 1) -> None:
+        self.done[step] = self.done.get(step, 0) + n
+
+
+def worker_id() -> str:
+    return f"{socket.gethostname()}:{os.getpid()}"
+
+
+# ── leases ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def claim(sessions: sessionmaker[Session], ctx: TenantContext, who: str) -> bool:
+    with tenant_session(sessions, ctx) as s:
+        s.execute(insert(TenantSchedule).values(tenant_id=ctx.tenant_id).on_conflict_do_nothing())
+        taken = s.execute(
+            update(TenantSchedule)
+            .where(
+                TenantSchedule.tenant_id == ctx.tenant_id,
+                or_(
+                    TenantSchedule.lease_until.is_(None),
+                    TenantSchedule.lease_until < func.now(),
+                    TenantSchedule.locked_by == who,
+                ),
+            )
+            .values(locked_by=who, lease_until=func.now() + dt.timedelta(minutes=LEASE_MINUTES))
+        ).rowcount
+    return bool(taken)
+
+
+def release(sessions: sessionmaker[Session], ctx: TenantContext, who: str, note: str) -> None:
+    with tenant_session(sessions, ctx) as s:
+        s.execute(
+            update(TenantSchedule)
+            .where(TenantSchedule.tenant_id == ctx.tenant_id, TenantSchedule.locked_by == who)
+            .values(locked_by=None, lease_until=None, last_run_at=func.now(), last_run_note=note[:1000])
+        )
+
+
+# ── retry bookkeeping ───────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _retry_or_expire(sessions, ctx, lead_id: uuid.UUID, hours: int, why: str) -> str:
+    """Count a try. Schedule the next one, or expire the lead after MAX_TRIES tries."""
+    with tenant_session(sessions, ctx) as s:
+        lead = s.scalars(select(Lead).where(Lead.id == lead_id).with_for_update()).one()
+        lead.attempts += 1
+        if lead.attempts >= MAX_TRIES:
+            lead.status, lead.next_attempt_at = "expired", None
+            lead.draft_note = f"expired after {lead.attempts} tries: {why}"[:1000]
+            audit.record(
+                s,
+                "lead.expired",
+                target_type="lead",
+                target_id=str(lead_id),
+                details={"tries": lead.attempts, "why": why[:300]},
+            )
+            return "expired"
+        lead.next_attempt_at = func.now() + dt.timedelta(hours=hours)
+        lead.updated_at = func.now()
+        return "retry"
+
+
+def _due(column):
+    return or_(column.is_(None), column <= func.now())
+
+
+# ── steps ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _scout_if_due(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    with tenant_session(sessions, ctx) as s:
+        minutes = settings.get(s, "schedule.scout_minutes")
+        last = s.scalar(select(TenantSchedule.last_scout_at).where(TenantSchedule.tenant_id == ctx.tenant_id))
+        now = s.scalar(select(func.now()))
+        if last is not None and now - last < dt.timedelta(minutes=minutes):
+            return
+    results = scout.run_all(sessions, ctx, deps.fetcher)
+    run.count("scouted_sources", len(results))
+    run.count("new_leads", sum(r.new_leads for r in results))
+    with tenant_session(sessions, ctx) as s:
+        s.execute(
+            update(TenantSchedule).where(TenantSchedule.tenant_id == ctx.tenant_id).values(last_scout_at=func.now())
+        )
+
+
+def _score(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    with tenant_session(sessions, ctx) as s:
+        if not s.scalar(select(func.count()).select_from(Lead).where(Lead.status == "new")):
+            return
+        last = s.scalar(select(TenantSchedule.last_score_at).where(TenantSchedule.tenant_id == ctx.tenant_id))
+        now = s.scalar(select(func.now()))
+        just_scouted = run.done.get("scouted_sources", 0) > 0
+        if not just_scouted and last is not None and now - last < dt.timedelta(minutes=SCORE_RETRY_MINUTES):
+            return
+        s.execute(
+            update(TenantSchedule).where(TenantSchedule.tenant_id == ctx.tenant_id).values(last_score_at=func.now())
+        )
+    result = scoring.run(sessions, ctx, deps.llm)
+    run.count("scored", result.scored)
+    run.count("shortlisted", result.shortlisted)
+    run.errors.extend(f"scoring: {e}" for e in result.errors)
+
+
+def _research(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    with tenant_session(sessions, ctx) as s:
+        ids = list(
+            s.scalars(
+                select(Lead.id)
+                .where(
+                    Lead.status == "approved",
+                    or_(Lead.research_status.is_(None), Lead.research_status == "waiting"),
+                    _due(Lead.next_attempt_at),
+                )
+                .order_by(Lead.approved_at)
+                .limit(PER_STEP_LIMIT)
+            )
+        )
+    for lead_id in ids:
+        try:
+            result = research.run_for_lead(sessions, ctx, lead_id, fetcher=deps.fetcher, search=deps.search)
+        except Exception as e:
+            run.errors.append(f"research {lead_id}: {type(e).__name__}: {str(e)[:200]}")
+            _retry_or_expire(sessions, ctx, lead_id, FAILURE_RETRY_HOURS, f"research failed: {type(e).__name__}")
+            continue
+        run.count("researched")
+        if result.status == "waiting":
+            outcome = _retry_or_expire(sessions, ctx, lead_id, COVERAGE_RETRY_HOURS, result.note)
+            run.count("research_expired" if outcome == "expired" else "research_waiting")
+
+
+def _draft(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    with tenant_session(sessions, ctx) as s:
+        ids = list(
+            s.scalars(
+                select(Lead.id)
+                .where(Lead.status == "approved", Lead.research_status == "ready", _due(Lead.next_attempt_at))
+                .order_by(Lead.approved_at)
+                .limit(PER_STEP_LIMIT)
+            )
+        )
+    for lead_id in ids:
+        try:
+            result = drafting.draft_lead(sessions, ctx, lead_id, deps.llm)
+        except Exception as e:
+            result = drafting.DraftResult(lead_id, "failed", notes=[f"{type(e).__name__}: {str(e)[:200]}"])
+        if result.status == "refused":  # out of credits: ask again later, not a try
+            with tenant_session(sessions, ctx) as s:
+                s.execute(
+                    update(Lead)
+                    .where(Lead.id == lead_id)
+                    .values(next_attempt_at=func.now() + dt.timedelta(hours=FAILURE_RETRY_HOURS))
+                )
+            run.count("draft_paused")
+        elif result.status == "failed":
+            run.errors.append(f"draft {lead_id}: {'; '.join(result.notes)}")
+            outcome = _retry_or_expire(sessions, ctx, lead_id, FAILURE_RETRY_HOURS, "; ".join(result.notes))
+            run.count("draft_expired" if outcome == "expired" else "draft_retry")
+        else:
+            run.count(f"draft_{result.status}")
+
+
+def _check(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    """New drafts, and drafts whose last check could not run, at most once per FAILURE_RETRY_HOURS."""
+    with tenant_session(sessions, ctx) as s:
+        latest = (
+            select(ArticleCheck.outcome, ArticleCheck.checked_at)
+            .where(ArticleCheck.article_id == Article.id)
+            .order_by(ArticleCheck.checked_at.desc())
+            .limit(1)
+            .lateral()
+        )
+        rows = s.execute(
+            select(Article.id, latest.c.outcome, latest.c.checked_at)
+            .outerjoin(latest, true())
+            .where(Article.status == "draft")
+            .order_by(Article.created_at)
+            .limit(PER_STEP_LIMIT)
+        ).all()
+        now = s.scalar(select(func.now()))
+    for article_id, outcome, checked_at in rows:
+        if outcome == "unavailable" and now - checked_at < dt.timedelta(hours=FAILURE_RETRY_HOURS):
+            continue
+        if outcome in ("passed", "held"):
+            continue  # already decided; a person moves it on from here
+        try:
+            result = gate.check_article(sessions, ctx, article_id, deps.llm)
+            run.count(f"check_{result.outcome}")
+        except Exception as e:
+            run.errors.append(f"check {article_id}: {type(e).__name__}: {str(e)[:200]}")
+
+
+STEPS: list[tuple[str, Callable]] = [
+    ("scout", _scout_if_due),
+    ("score", _score),
+    ("research", _research),
+    ("draft", _draft),
+    ("check", _check),
+]
+
+
+def run_site(sessions: sessionmaker[Session], tenant_id: uuid.UUID, deps: Deps, *, who: str | None = None) -> SiteRun:
+    """One pass for one site: claim it, run every due step, give it back."""
+    who = who or worker_id()
+    ctx = TenantContext(tenant_id, actor=ACTOR)
+    run = SiteRun(tenant_id)
+    if not claim(sessions, ctx, who):
+        run.claimed = False
+        return run
+    try:
+        for name, step in STEPS:
+            try:
+                step(sessions, ctx, deps, run)
+            except Exception as e:
+                LOG.exception("site %s: step %s failed", tenant_id, name)
+                run.errors.append(f"{name}: {type(e).__name__}: {str(e)[:200]}")
+    finally:
+        summary = ", ".join(f"{k} {v}" for k, v in sorted(run.done.items())) or "nothing to do"
+        release(sessions, ctx, who, summary + (f"; {len(run.errors)} error(s)" if run.errors else ""))
+    return run
+
+
+def run_once(sessions: sessionmaker[Session], deps: Deps | None = None) -> list[SiteRun]:
+    """One pass over every active site."""
+    deps = (deps or Deps()).resolved()
+    runs = []
+    for tenant_id in active_tenant_ids(sessions):
+        try:
+            runs.append(run_site(sessions, tenant_id, deps))
+        except Exception:  # never let one site stop the pass
+            LOG.exception("site %s failed", tenant_id)
+    return runs
+
+
+def run_forever(
+    sessions: sessionmaker[Session],
+    deps: Deps | None = None,
+    *,
+    tick_seconds: int = TICK_SECONDS,
+    stop: threading.Event | None = None,
+) -> None:
+    """Pass after pass until stop is set (the CLI sets it on Ctrl+C or SIGTERM)."""
+    stop = stop or threading.Event()
+    deps = (deps or Deps()).resolved()
+    while not stop.is_set():
+        for r in run_once(sessions, deps):
+            if r.claimed and (r.done or r.errors):
+                LOG.info(
+                    "site %s: %s%s",
+                    r.tenant_id,
+                    ", ".join(f"{k} {v}" for k, v in sorted(r.done.items())),
+                    f"; errors: {' | '.join(r.errors)}" if r.errors else "",
+                )
+        stop.wait(tick_seconds)

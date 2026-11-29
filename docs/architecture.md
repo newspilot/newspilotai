@@ -30,6 +30,28 @@ cannot drift apart.
 - Application code goes through `TenantContext`. Tests seed two tenants and assert that neither can read or
   write the other's rows, and that every table with a `tenant_id` column has a forced policy.
 
+## The worker
+
+`newspilot worker run` is the one long-running process. It runs every site's pipeline, pass after pass (by default
+once a minute), using only the database: no separate queue or broker to set up.
+
+- **One worker per site at a time.** A site is claimed with a lease in `tenant_schedule`. A lease left by a crashed
+  worker runs out after 30 minutes, so you can run several workers safely.
+- **On each pass:**
+  - scout if `schedule.scout_minutes` have passed;
+  - score new ideas, right after a scout and otherwise at most every 15 minutes;
+  - research approved ideas;
+  - draft those whose research is ready;
+  - quality-check new drafts.
+- **Retries match the earlier bots:**
+  - "waiting for more coverage" is tried again after 4 hours;
+  - errors are tried again after 1 hour;
+  - research and drafting share 3 tries per idea, after which it expires with a note;
+  - a review that could not run is retried hourly, and the gate holds the article after three tries;
+  - being out of credits on the hosted service pauses drafting and never counts as a try.
+- **Isolation between steps:** each step is wrapped, so one failing step or site never stops the others. Steps
+  make their network calls outside database transactions.
+
 ## AI models
 
 Every model call goes through one client (`newspilot.llm.client.LLMClient`):
