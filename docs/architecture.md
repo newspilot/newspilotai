@@ -172,6 +172,31 @@ posted it in `lead_notices`, so an idea is posted only once. Clicks arrive at `n
 
 A token that Slack rejects is marked invalid and not used again until it is replaced, as with AI keys.
 
+## Publishing (Directus)
+
+Every open-source site publishes through Directus ([`directus.md`](directus.md) has the setup). The layout is one
+global set of collections (`newspilot.directus_schema`): Articles, Categories, author and legal_page.
+`newspilot directus setup` only adds what is missing.
+
+- **Sending:** the worker's `publish` step saves an article that passed its checks:
+  - in "human" mode, as a Directus draft;
+  - in "auto" mode, as published. `workflow.mark_published()` runs first, in the same transaction, so a
+    publishing limit or a refusal means nothing goes out.
+
+  `article_publications` links each article to its item.
+- **Approval by publishing:** when an editor publishes a draft, the engine records it as that person's approval
+  (`user:directus:<user>`). Their ticked `review_checklist` becomes the approval checklist, and any text they
+  changed becomes a `human_edit` revision first. It refuses, and puts the item back to draft, in two cases:
+  - the checklist is incomplete;
+  - the change came from NewsPilot AI's own Directus user.
+- **Later changes:** corrections to a live article become revisions approved by their editor. Unpublishing,
+  archiving and deleting are recorded.
+- **Bylines:** categories and authors are mirrored from Directus (`authors`, `categories.author_id`). A category's
+  author is used, else the site's default; several categories can share one author. A demo author is seeded at
+  setup. Publishing under it is allowed, with a warning on each article.
+- **Safety:** Directus addresses must be public `https://` addresses unless the operator sets
+  `NEWSPILOT_ALLOW_PRIVATE_CMS=1`.
+
 ## Approval workflow
 
 ```

@@ -16,6 +16,9 @@ On each pass, for each site:
    credits (hosted service) is asked again later, and that never counts as a try.
 6. **Quality-check** new drafts. If the review could not run, it is tried again after FAILURE_RETRY_HOURS; the gate
    holds the article after three tries.
+7. **Publish** to the site's Directus: a checked article becomes a draft there for an editor (or is published in
+   auto mode), and what editors did in Directus is picked up (newspilot.directus). Before scouting, the site's
+   categories and authors are read from Directus every directus.CMS_SYNC_MINUTES.
 
 Research and drafting share one counter per idea: after MAX_TRIES tries in all, the idea expires with a note. The
 retry times and the limit are the ones the earlier bots used.
@@ -40,7 +43,7 @@ from sqlalchemy import func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from newspilot import audit, drafting, gate, research, scoring, scout, settings, slack
+from newspilot import audit, directus, drafting, gate, research, scoring, scout, settings, slack
 from newspilot.db.models import Article, ArticleCheck, Lead, TenantSchedule
 from newspilot.tenancy import TenantContext, active_tenant_ids, tenant_session
 
@@ -65,6 +68,7 @@ class Deps:
     search: Any = None
     slack: Any = None  # a function that makes a Slack client from a token (slack.SlackClient by default)
     secrets: Any = None  # a SecretStore (by default one using NEWSPILOT_MASTER_KEY)
+    cms: Any = None  # a function that makes a Directus client from (url, token) (directus.DirectusClient by default)
 
     def resolved(self) -> Deps:
         from newspilot.fetch import Fetcher
@@ -72,7 +76,12 @@ class Deps:
         from newspilot.search import ExaSearch
 
         return Deps(
-            self.llm or LLMClient(), self.fetcher or Fetcher(), self.search or ExaSearch(), self.slack, self.secrets
+            self.llm or LLMClient(),
+            self.fetcher or Fetcher(),
+            self.search or ExaSearch(),
+            self.slack,
+            self.secrets,
+            self.cms,
         )
 
 
@@ -150,6 +159,26 @@ def _due(column):
 
 
 # ── steps ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _cms_sync(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    """Read the site's categories and authors from Directus, every directus.CMS_SYNC_MINUTES."""
+    with tenant_session(sessions, ctx) as s:
+        cfg = directus.config(s, deps.secrets)
+        if cfg is None or not directus.sync_due(s):
+            return
+    result = directus.sync(sessions, ctx, (deps.cms or directus.DirectusClient)(cfg.url, cfg.token))
+    run.count("cms_synced")
+    run.errors.extend(result.errors)
+
+
+def _publish(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    result = directus.run(sessions, ctx, client_factory=deps.cms, store=deps.secrets, slack_factory=deps.slack)
+    for name in ("drafts", "published", "approved_in_cms", "edited_in_cms", "taken_down", "put_back", "waiting"):
+        n = getattr(result, name)
+        if n:
+            run.count(f"cms_{name}", n)
+    run.errors.extend(result.errors)
 
 
 def _scout_if_due(sessions, ctx, deps: Deps, run: SiteRun) -> None:
@@ -283,12 +312,14 @@ def _check(sessions, ctx, deps: Deps, run: SiteRun) -> None:
 
 
 STEPS: list[tuple[str, Callable]] = [
+    ("cms", _cms_sync),
     ("scout", _scout_if_due),
     ("score", _score),
     ("notify", _notify),
     ("research", _research),
     ("draft", _draft),
     ("check", _check),
+    ("publish", _publish),
 ]
 
 

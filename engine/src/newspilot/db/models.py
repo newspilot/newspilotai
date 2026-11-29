@@ -176,6 +176,8 @@ class Category(Base):
     publish_mode_set_by: Mapped[str | None] = mapped_column(Text)
     publish_mode_set_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     active: Mapped[bool] = mapped_column(nullable=False, server_default="true")
+    # Who writes for this category (migration 0012); empty means the site's default author.
+    author_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("authors.id"))
     created_at: Mapped[dt.datetime] = _now()
     updated_at: Mapped[dt.datetime] = _now()
 
@@ -238,6 +240,8 @@ class Article(Base):
     created_at: Mapped[dt.datetime] = _now()
     updated_at: Mapped[dt.datetime] = _now()
     first_published_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # The byline it went out with (migration 0012).
+    author_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("authors.id"))
     last_published_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -417,6 +421,7 @@ class TenantSchedule(Base):
     last_score_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     last_run_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     last_run_note: Mapped[str | None] = mapped_column(Text)
+    last_cms_sync_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class LeadNotice(Base):
@@ -432,3 +437,38 @@ class LeadNotice(Base):
     message_ref: Mapped[str] = mapped_column(Text, nullable=False)
     posted_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     cleared_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Author(Base):
+    """One of the site's real authors, mirrored from the CMS. is_demo: the placeholder seeded at installation."""
+
+    __tablename__ = "authors"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    external_id: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    slug: Mapped[str | None] = mapped_column(Text)
+    is_default: Mapped[bool] = mapped_column(nullable=False, server_default="false")
+    is_demo: Mapped[bool] = mapped_column(nullable=False, server_default="false")
+    active: Mapped[bool] = mapped_column(nullable=False, server_default="true")
+    created_at: Mapped[dt.datetime] = _now()
+    updated_at: Mapped[dt.datetime] = _now()
+
+
+class ArticlePublication(Base):
+    """The CMS item an article was written to, the revision sent, and what the CMS last said about it."""
+
+    __tablename__ = "article_publications"
+
+    article_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("articles.id"), primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    target: Mapped[str] = mapped_column(String(16), nullable=False)
+    external_id: Mapped[str] = mapped_column(Text, nullable=False)
+    slug: Mapped[str] = mapped_column(Text, nullable=False)
+    sent_revision_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    remote_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    remote_updated_at: Mapped[str | None] = mapped_column(Text)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[dt.datetime] = _now()
+    synced_at: Mapped[dt.datetime] = _now()

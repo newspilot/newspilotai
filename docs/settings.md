@@ -45,7 +45,7 @@ text, `scope` (`site` or `operator`) and `level` (`basic` or `advanced`).
 
 | Page | What is on it |
 |---|---|
-| Connections | Where to publish (open source: the built-in website or Directus; the hosted service adds WordPress, Ghost and Webflow), Slack, Google Search Console, and later email and social channels. Each uses a "Connect" flow that checks the connection. Slack is **built**: the secrets `slack.bot_token` and `slack.signing_secret`, and the setting `slack.channel` (see [`slack.md`](slack.md)). |
+| Connections | Where to publish (open source: Directus, which the built-in website shows; the hosted service adds WordPress, Ghost and Webflow), Slack, Google Search Console, and later email and social channels. Each uses a "Connect" flow that checks the connection. Directus is **built**: the setting `directus.url` and the secret `directus.token` (see [`directus.md`](directus.md)). Slack is **built**: the secrets `slack.bot_token` and `slack.signing_secret`, and the setting `slack.channel` (see [`slack.md`](slack.md)). |
 | Sources | Feeds and sites to watch, and outlets to avoid. |
 | Categories and authors | The site's real categories (synced from its CMS). Each one has its approval mode (person or auto), an optional daily limit (`publish.category_daily_limits`) and the author who writes it. |
 | Team | Who can approve stories and articles. |
@@ -84,7 +84,7 @@ can replace this whole mechanism with its own model router (`NEWSPILOT_MODEL_ROU
 | Old settings | Count | Where they go |
 |---|---|---|
 | `site_name`, `site_url` | 2 | Site settings (basic) |
-| `directus_url`, `directus_token`, `directus_*_collection` | 5 | **Connections**: connect the CMS once; collection names are detected |
+| `directus_url`, `directus_token`, `directus_*_collection` | 5 | **Connections**: connect the CMS once. Collection names are fixed by the global layout (`newspilot directus setup`), so there is nothing to choose |
 | `slack_bot_token`, `slack_signing_secret`, `slack_channel_id` | 3 | **Connections**: "Add to Slack", then pick a channel. Self-hosted: the operator's own Slack app credentials. |
 | `openrouter_api_key`, `exa_api_key`, `brightdata_api_key`, `brightdata_serp_zone`, `tinyfish_api_key` | 5 | **Operator secrets** (self-hosted). Hosted service: managed for you, or bring your own key. |
 | Model routes (6 stages) | 6 | **Operator settings.** Self-hosted: you choose. Hosted service: chosen and tested by NewsPilot AI. |

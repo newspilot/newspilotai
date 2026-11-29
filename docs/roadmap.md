@@ -13,7 +13,8 @@ Each phase ends with an evidence gate: the next phase starts only once the previ
 - The worker: one process runs every site's steps on a schedule, with retries (done)
 - Slack approvals: story ideas posted with Approve, Urgent and Reject buttons, and `newspilot serve` for the clicks (done)
 - Licensed-image pipeline with stored provenance
-- Publishing: a built-in simple website and a Directus connector
+- Publishing: a Directus connector with one global layout, authors and bylines, and approval by publishing in
+  Directus (done); a built-in simple website that shows Directus's published articles
 - A simple admin panel for review and settings, with Slack and email notifications
 - An evaluation suite: frozen source items with deterministic checks and an LLM judge, run on every prompt or
   model change
