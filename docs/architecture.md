@@ -40,7 +40,8 @@ once a minute), using only the database: no separate queue or broker to set up.
 - **On each pass:**
   - scout if `schedule.scout_minutes` have passed;
   - score new ideas, right after a scout and otherwise at most every 15 minutes;
-  - research approved ideas;
+  - post shortlisted ideas to the site's Slack channel, and remove messages for ideas decided elsewhere;
+  - research approved ideas, urgent ones first;
   - draft those whose research is ready;
   - quality-check new drafts.
 - **Retries match the earlier bots:**
@@ -155,6 +156,22 @@ editor; it never publishes it.
 - **Review:** an editor approves the final text with a checklist. Any regeneration resets the approval. The
   approver is stored with the article.
 
+## Slack approvals
+
+Editors approve story ideas in Slack ([`slack.md`](slack.md) has the setup). The worker posts each shortlisted
+idea with the site's categories in a menu and **Approve**, **Urgent** and **Reject** buttons, and records where it
+posted it in `lead_notices`, so an idea is posted only once. Clicks arrive at `newspilot serve`, a small web process
+(Starlette), at `/slack/<site>/interactions`:
+
+1. The request must carry a valid signature for the site's own signing secret and be under five minutes old. A site
+   without a signing secret accepts no clicks.
+2. The click must come from the site's channel. The person is recorded as `user:slack:<workspace>:<user>`, so
+   `leads.approve()` and `leads.reject()` accept it as a person, and the decision is written to the audit log.
+3. The database work happens before Slack gets its answer; the private confirmation and the deletion of the
+   message are sent just after, so Slack's three-second limit is never an issue.
+
+A token that Slack rejects is marked invalid and not used again until it is replaced, as with AI keys.
+
 ## Approval workflow
 
 ```
@@ -229,7 +246,8 @@ scripts/         repository checks
 ee/              hosted-service code under a commercial licence (never imported by the core)
 ```
 
-The worker, the simple admin panel and the simple website will join as `apps/` when they are built.
+The worker (`newspilot worker run`) and the web process (`newspilot serve`) are part of the engine package. The
+simple admin panel and the simple website will be served by the web process when they are built.
 
 ## Open source and the hosted service
 

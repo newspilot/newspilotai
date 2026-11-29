@@ -92,19 +92,24 @@ def _lead(session: Session, lead_id) -> Lead:
     return lead
 
 
-def approve(session: Session, lead_id, category_id=None) -> Lead:
+DECIDABLE = ("new", "shortlisted", "skipped")  # an editor may rescue a skipped idea
+
+
+def approve(session: Session, lead_id, category_id=None, *, urgent: bool = False) -> Lead:
     """A person approves the story idea (for example with a Slack button), optionally choosing its category.
 
     In "auto" publishing mode this is the human step: the article can then publish once every automated check
-    passes. In "human" mode a person still approves the final text as well.
+    passes. In "human" mode a person still approves the final text as well. An urgent idea is researched and
+    drafted before the others; it goes through the same checks.
     """
     actor = current_context(session).actor
     if not is_human(actor):
         raise PermissionError(f"{actor!r} is not a person; only a person can approve a lead")
     lead = _lead(session, lead_id)
-    if lead.status not in ("new", "shortlisted", "skipped"):  # an editor may rescue a skipped idea
+    if lead.status not in DECIDABLE:
         raise ValueError(f"cannot approve a lead that is {lead.status}")
     lead.status, lead.approved_by, lead.approved_at, lead.updated_at = "approved", actor, func.now(), func.now()
+    lead.urgent = urgent
     if category_id is not None:
         lead.category_id = category_id
     session.flush()
@@ -113,8 +118,22 @@ def approve(session: Session, lead_id, category_id=None) -> Lead:
         "lead.approved",
         target_type="lead",
         target_id=str(lead.id),
-        details={"category_id": str(category_id) if category_id else None},
+        details={"category_id": str(category_id) if category_id else None, "urgent": urgent},
     )
+    return lead
+
+
+def reject(session: Session, lead_id) -> Lead:
+    """A person turns the story idea down (for example with a Slack button)."""
+    actor = current_context(session).actor
+    if not is_human(actor):
+        raise PermissionError(f"{actor!r} is not a person; only a person can reject a lead")
+    lead = _lead(session, lead_id)
+    if lead.status not in DECIDABLE:
+        raise ValueError(f"cannot reject a lead that is {lead.status}")
+    lead.status, lead.updated_at = "rejected", func.now()
+    session.flush()
+    audit.record(session, "lead.rejected", target_type="lead", target_id=str(lead.id))
     return lead
 
 

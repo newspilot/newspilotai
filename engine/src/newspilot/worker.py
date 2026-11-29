@@ -9,7 +9,9 @@ On each pass, for each site:
 2. **Scout** if schedule.scout_minutes have passed since the last scout.
 3. **Score** new story ideas: right after a scout, and otherwise at most every SCORE_RETRY_MINUTES (so a model
    outage is not hammered every minute).
-4. **Research** approved ideas. "Waiting for more coverage" is tried again after COVERAGE_RETRY_HOURS.
+   Then **post** the shortlisted ideas to the site's Slack channel, if it uses Slack, for an editor to decide.
+4. **Research** approved ideas, urgent ones first. "Waiting for more coverage" is tried again after
+   COVERAGE_RETRY_HOURS.
 5. **Draft** ideas whose research is ready. A failure is tried again after FAILURE_RETRY_HOURS. A site that is out of
    credits (hosted service) is asked again later, and that never counts as a try.
 6. **Quality-check** new drafts. If the review could not run, it is tried again after FAILURE_RETRY_HOURS; the gate
@@ -38,7 +40,7 @@ from sqlalchemy import func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from newspilot import audit, drafting, gate, research, scoring, scout, settings
+from newspilot import audit, drafting, gate, research, scoring, scout, settings, slack
 from newspilot.db.models import Article, ArticleCheck, Lead, TenantSchedule
 from newspilot.tenancy import TenantContext, active_tenant_ids, tenant_session
 
@@ -61,13 +63,17 @@ class Deps:
     llm: Any = None
     fetcher: Any = None
     search: Any = None
+    slack: Any = None  # a function that makes a Slack client from a token (slack.SlackClient by default)
+    secrets: Any = None  # a SecretStore (by default one using NEWSPILOT_MASTER_KEY)
 
     def resolved(self) -> Deps:
         from newspilot.fetch import Fetcher
         from newspilot.llm.client import LLMClient
         from newspilot.search import ExaSearch
 
-        return Deps(self.llm or LLMClient(), self.fetcher or Fetcher(), self.search or ExaSearch())
+        return Deps(
+            self.llm or LLMClient(), self.fetcher or Fetcher(), self.search or ExaSearch(), self.slack, self.secrets
+        )
 
 
 @dataclass
@@ -180,6 +186,14 @@ def _score(sessions, ctx, deps: Deps, run: SiteRun) -> None:
     run.errors.extend(f"scoring: {e}" for e in result.errors)
 
 
+def _notify(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    result = slack.post_new_ideas(sessions, ctx, client_factory=deps.slack, store=deps.secrets)
+    for name, n in (("slack_posted", result.posted), ("slack_cleared", result.cleared)):
+        if n:
+            run.count(name, n)
+    run.errors.extend(result.errors)
+
+
 def _research(sessions, ctx, deps: Deps, run: SiteRun) -> None:
     with tenant_session(sessions, ctx) as s:
         ids = list(
@@ -190,7 +204,7 @@ def _research(sessions, ctx, deps: Deps, run: SiteRun) -> None:
                     or_(Lead.research_status.is_(None), Lead.research_status == "waiting"),
                     _due(Lead.next_attempt_at),
                 )
-                .order_by(Lead.approved_at)
+                .order_by(Lead.urgent.desc(), Lead.approved_at)
                 .limit(PER_STEP_LIMIT)
             )
         )
@@ -213,7 +227,7 @@ def _draft(sessions, ctx, deps: Deps, run: SiteRun) -> None:
             s.scalars(
                 select(Lead.id)
                 .where(Lead.status == "approved", Lead.research_status == "ready", _due(Lead.next_attempt_at))
-                .order_by(Lead.approved_at)
+                .order_by(Lead.urgent.desc(), Lead.approved_at)
                 .limit(PER_STEP_LIMIT)
             )
         )
@@ -271,6 +285,7 @@ def _check(sessions, ctx, deps: Deps, run: SiteRun) -> None:
 STEPS: list[tuple[str, Callable]] = [
     ("scout", _scout_if_due),
     ("score", _score),
+    ("notify", _notify),
     ("research", _research),
     ("draft", _draft),
     ("check", _check),

@@ -79,6 +79,13 @@ newspilot worker once my-site     # or a single pass, for testing
 On a host such as Coolify, use `newspilot worker run` as the start command, with the same environment variables.
 You can run more than one worker: a site is only ever worked on by one of them at a time.
 
+To approve story ideas in Slack, also run the web process at a public HTTPS address, with the same environment
+variables. [`slack.md`](slack.md) has the steps:
+
+```bash
+newspilot serve                   # Slack button clicks, on port 8000
+```
+
 ## A development database with Docker
 
 `deploy/dev/docker-compose.yml` starts PostgreSQL with both roles already created:

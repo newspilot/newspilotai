@@ -351,6 +351,18 @@ _DEFS += [
         "short, the article is held for an editor rather than padded.",
     ),
     SettingDef(
+        key="slack.channel",
+        kind="text",
+        default=None,
+        group="slack",
+        label="Slack channel for story ideas",
+        help="The ID of the Slack channel where editors approve story ideas, for example C0123ABCDEF (in Slack, open "
+        "the channel's details: the ID is at the bottom). Invite the NewsPilot app to the channel. Anyone in it can "
+        "approve or reject ideas. Leave empty if you do not use Slack. docs/slack.md has the full setup.",
+        pattern=r"[CG][A-Z0-9]{8,20}",
+        pattern_hint="use the channel ID (it starts with C, for example C0123ABCDEF), not its name",
+    ),
+    SettingDef(
         key="schedule.scout_minutes",
         kind="int",
         default=180,
