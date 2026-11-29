@@ -143,6 +143,11 @@ GROUPS: dict[str, tuple[str, str]] = {
         "is not shown. For an honest quality check, the review step should use a different model family from the "
         "drafting step, so a model does not grade its own work.",
     ),
+    "scouting": (
+        "Scouting",
+        "How sources are read for story ideas. The engine handles this on its own; these are tuning knobs for "
+        "whoever runs the installation.",
+    ),
     "publishing": (
         "Publishing pace",
         "NewsPilot AI applies no publishing limit unless you set one here. Every limit below is off by default.\n\n"
@@ -201,6 +206,22 @@ _DEFS = [
         label="Minutes between new articles",
         help="The shortest time between two new articles going live. Empty means no gap. Spacing articles out "
         "avoids bursts of many pages at once.",
+    ),
+]
+
+_DEFS += [
+    SettingDef(
+        key="scout.max_age_hours",
+        kind="int",
+        default=72,
+        minimum=1,
+        maximum=24 * 30,
+        group="scouting",
+        scope="operator",
+        level="advanced",
+        label="Ignore feed items older than (hours)",
+        help="Feed items published longer ago than this are not news any more and are skipped. Some feeds mix "
+        "years-old articles in with new ones. Items without a date are judged by any date in their address.",
     ),
 ]
 
