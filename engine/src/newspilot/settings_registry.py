@@ -351,6 +351,38 @@ _DEFS += [
         "short, the article is held for an editor rather than padded.",
     ),
     SettingDef(
+        key="website.logo",
+        kind="text",
+        default=None,
+        group="website",
+        label="Logo",
+        help="The ID of your logo in Directus (open it in Files: the ID is in the address). Leave empty to show the "
+        "site's name in its place.",
+        pattern=r"[0-9a-fA-F-]{36}",
+        pattern_hint="use the image's ID from Directus Files, for example 4f0c1d2e-...",
+    ),
+    SettingDef(
+        key="website.accent",
+        kind="text",
+        default="#1a56db",
+        group="website",
+        label="Accent colour",
+        help="The colour of links and highlights, as a hex code such as #1a56db. Text on it is made black or white, "
+        "whichever is easier to read.",
+        pattern=r"#[0-9a-fA-F]{6}",
+        pattern_hint="use a hex colour such as #1a56db",
+    ),
+    SettingDef(
+        key="website.footer",
+        kind="text",
+        default="",
+        maximum=500,
+        group="website",
+        level="advanced",
+        label="Footer text",
+        help="A line at the bottom of every page, for example your publisher details or a copyright notice.",
+    ),
+    SettingDef(
         key="directus.url",
         kind="text",
         default=None,

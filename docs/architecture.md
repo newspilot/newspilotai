@@ -197,6 +197,24 @@ global set of collections (`newspilot.directus_schema`): Articles, Categories, a
 - **Safety:** Directus addresses must be public `https://` addresses unless the operator sets
   `NEWSPILOT_ALLOW_PRIVATE_CMS=1`.
 
+## The built-in website
+
+`newspilot.website` adds the website's routes to `newspilot serve` ([`website.md`](website.md)).
+
+- **Which site:** each request is matched to its site by host name. `tenants.domain` is unique, and the lookup is
+  `newspilot_tenant_for_domain()`, a SECURITY DEFINER function that answers only for active sites.
+- **Content:** read from the site's Directus. Every article query asks for status "published" and a publication time
+  that has passed. Results are cached for a minute.
+- **Safety:**
+  - article and page HTML is cleaned on the way out (`website.sanitize`), with a tag and attribute allowlist,
+    safe links and embeds from known video players only;
+  - Directus images are rewritten to `/media/<id>`, which serves a file only if published content uses it, and
+    only raster images;
+  - pages send a Content Security Policy that allows no scripts.
+- **Search-engine markup:** `website.seo` builds the structured data, sitemaps, RSS, robots.txt and llms.txt.
+- **Disclosure:** only articles published without a person's review (`ai_disclosure = not_human_reviewed`) carry a
+  small label. Articles an editor approved show the author box at the end, and no note.
+
 ## Approval workflow
 
 ```

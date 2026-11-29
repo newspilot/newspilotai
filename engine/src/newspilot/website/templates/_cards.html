@@ -1,0 +1,10 @@
+{#- SPDX-License-Identifier: AGPL-3.0-only -#}
+{% macro card(s, show_section=True) -%}
+<article class="card">
+  {% if s.image %}<a href="{{ s.path }}" tabindex="-1" aria-hidden="true"><img src="/media/{{ s.image }}?w=640" srcset="/media/{{ s.image }}?w=320 320w, /media/{{ s.image }}?w=640 640w, /media/{{ s.image }}?w=960 960w" sizes="(max-width:700px) 100vw, 360px" alt="{{ s.image_alt }}" loading="lazy" width="640" height="360"></a>{% endif %}
+  {% if show_section and s.section %}<a class="kicker" href="{{ s.section.path }}">{{ s.section.name }}</a>{% endif %}
+  <h2><a href="{{ s.path }}">{{ s.title }}</a></h2>
+  {% if s.standfirst %}<p>{{ s.standfirst | truncate(180, killwords=False, end='…') }}</p>{% endif %}
+  <div class="meta">{% if s.author %}{{ s.author.name }} · {% endif %}<time datetime="{{ s.published_at | iso }}">{{ s.published_at | date }}</time></div>
+</article>
+{%- endmacro %}

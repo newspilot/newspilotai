@@ -100,6 +100,12 @@ newspilot directus setup my-site --apply   # adds the layout and a demo author; 
 newspilot secret set my-site directus.token
 ```
 
+The same web process serves the site's website once it has a domain ([`website.md`](website.md)):
+
+```bash
+newspilot tenant domain my-site news.example.com
+```
+
 ## A development database with Docker
 
 `deploy/dev/docker-compose.yml` starts PostgreSQL with both roles already created:

@@ -1,0 +1,12 @@
+{#- SPDX-License-Identifier: AGPL-3.0-only -#}
+{% extends "base.html" %}{% from "_cards.html" import card %}
+{% block main %}
+{% if path != "/" %}<h1>{{ title }}</h1>{% else %}<h1 class="skip">{{ site.name }}</h1>{% endif %}
+{% if intro %}<div class="intro body">{{ intro | safe }}</div>{% elif description and path != "/" %}<p class="intro">{{ description }}</p>{% endif %}
+{% if items %}<div class="grid">{% for s in items %}{{ card(s) }}{% endfor %}</div>
+{% else %}<p>Nothing published here yet.</p>{% endif %}
+{% if page > 1 or more %}<nav class="pager" aria-label="Pages">
+  {% if page > 1 %}<a class="button" rel="prev" href="{{ path }}{% if page > 2 %}?page={{ page - 1 }}{% endif %}">Newer</a>{% else %}<span></span>{% endif %}
+  {% if more %}<a class="button" rel="next" href="{{ path }}?page={{ page + 1 }}">Older</a>{% endif %}
+</nav>{% endif %}
+{% endblock %}

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The engine's small web process: `newspilot serve`.
 
-For now it answers Slack's button clicks, at /slack/<site>/interactions, and a health check at /healthz. It needs a
+It answers Slack's button clicks at /slack/<site>/interactions, a health check at /healthz, and serves the built-in
+website (newspilot.website) on every other address, for the site whose domain the request is for. It needs a
 public HTTPS address so Slack can reach it (on Coolify and similar hosts, give the service a domain). It uses the
 same environment variables as the worker.
 """
@@ -31,7 +32,11 @@ _SITE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 
 
 def create_app(
-    sessions: sessionmaker[Session], *, client_factory: slack.ClientFactory | None = None, store: Any = None
+    sessions: sessionmaker[Session],
+    *,
+    client_factory: slack.ClientFactory | None = None,
+    store: Any = None,
+    cms_factory: Any = None,
 ) -> Starlette:
     async def healthz(request: Request) -> Response:
         return PlainTextResponse("ok")
@@ -72,9 +77,13 @@ def create_app(
             )
         return Response(status_code=200, background=BackgroundTask(slack.follow_up, outcome, client_factory))
 
+    from newspilot.website.app import create_routes
+
     return Starlette(
         routes=[
             Route("/healthz", healthz, methods=["GET"]),
             Route("/slack/{site}/interactions", slack_interactions, methods=["POST"]),
+            # The built-in website: every other address, for the site whose domain the request is for.
+            *create_routes(sessions, client_factory=cms_factory, store=store),
         ]
     )
