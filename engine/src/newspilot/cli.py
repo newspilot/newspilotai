@@ -24,6 +24,7 @@
   newspilot research run SLUG LEAD_ID           gather sources for an approved lead (needs an Exa key)
   newspilot research show SLUG LEAD_ID          the sources gathered, and whether they are enough to write from
   newspilot draft run SLUG LEAD_ID [--regenerate]   write and line-edit the article (needs an AI key)
+  newspilot check run SLUG ARTICLE_ID           quality check: fix, then pass to review, auto-approve, or hold
 
 Secret values are never accepted as command-line arguments, because those end up in shell history and process
 lists.
@@ -151,6 +152,11 @@ def main(argv: list[str] | None = None) -> int:
     d_run.add_argument("lead_id", type=uuid.UUID)
     d_run.add_argument("--regenerate", action="store_true", help="write a new revision of an existing article")
 
+    check_cmd = sub.add_parser("check").add_subparsers(dest="cmd", required=True)
+    k_run = check_cmd.add_parser("run", help="run the quality check on an article")
+    k_run.add_argument("slug")
+    k_run.add_argument("article_id", type=uuid.UUID)
+
     category = sub.add_parser("category").add_subparsers(dest="cmd", required=True)
     c_set = category.add_parser("set", help="add or update a category")
     c_set.add_argument("slug")
@@ -213,6 +219,23 @@ def main(argv: list[str] | None = None) -> int:
         _ideas_command(args)
     elif args.group == "research":
         _research_command(args)
+    elif args.group == "check":
+        from newspilot import gate
+        from newspilot.llm.client import LLMClient
+
+        sessions = _sessions()
+        ctx = _context(sessions, args.slug)
+        # The pipeline runs this as the system; from the CLI it runs as you, so it never auto-approves.
+        try:
+            r = gate.check_article(sessions, ctx, args.article_id, LLMClient())
+        except gate.GateError as e:
+            raise SystemExit(str(e)) from e
+        print(f"{r.outcome}: score {r.score}, information gain {r.gain}, fix rounds {r.fix_rounds}")
+        if r.reason:
+            print(f"  {r.reason}")
+        for issue in r.issues[:10]:
+            where = f" (paragraph {issue.get('block')})" if issue.get("block") else ""
+            print(f"  - {issue.get('severity')}: {issue.get('message') or issue.get('problem')}{where}")
     elif args.group == "draft":
         from newspilot import drafting
         from newspilot.llm.client import LLMClient

@@ -59,6 +59,7 @@ newspilot lead list my-site                     # the shortlist, best first
 newspilot secret set my-site exa.api_key        # news search for research (or NEWSPILOT_EXA_API_KEY)
 newspilot research run my-site <lead id>        # gather sources for an approved idea
 newspilot draft run my-site <lead id>           # write and line-edit the article
+newspilot check run my-site <article id>        # quality check: fix, then send to review or hold
 ```
 
 Keep the master key in your host's secret manager or a git-ignored env file, never in the repository. Back it up

@@ -105,6 +105,23 @@ editor; it never publishes it.
   - **One article per lead**, enforced by a unique index. Regenerating adds a revision and resets approval.
   - **Credit hooks:** `hooks.DraftHooks` (`NEWSPILOT_DRAFT_HOOKS`) let a hosted service reserve a credit before
     the job, or pause drafting, and charge or release it afterwards. Self-hosted installs register none.
+- **Quality gate** (`newspilot.quality`, `newspilot.gate`):
+  - **Code checks:** length; numbers not found in any source; copying (a run of `quality.max_copy_run` words in
+    one paragraph, or over 15% of the article, from one source, quotes excepted); quotations over
+    `quality.max_quote_words`; no source linked; repeated sentences; empty headings and one-item lists.
+  - **One AI review** (`review` step): claim verdicts, scores, issues and **information gain** (0 to 5), plus the
+    share of sentences that restate the original.
+  - **Fixing:** must-fix problems in specific paragraphs are rewritten by the writing model, and each edit is
+    validated (no new numbers, same kind of paragraph, links only to sources). This happens at most twice, each
+    time as a `quality_fix` revision, and is checked again.
+  - **Passing** needs no must-fix problem, no unsupported or contradicted claim, a score of at least
+    `quality.min_score`, information gain of at least `info_gain.min` (and no heavy restating), and a credited
+    source. A passing article goes to review, or is auto-approved in auto mode with exactly these results. Anything
+    else is **held** with the reasons.
+  - **Fails closed:** if the review cannot run, the article stays put and is retried, and after three tries it is
+    held. Every result is stored, append-only, in `article_checks` against the revision's content hash.
+  - **Images:** an article with no image counts as passing the image check, because it has nothing unlicensed. Image
+    backfill adds a licensed image later.
 - **Quality gate:** a fact check against the source pack by a different model family from the writer, plus
   deterministic checks (length, banned phrases, attribution).
 - **Originality:** an information-gain hold, similarity limits against each source, and a cap on quote length.

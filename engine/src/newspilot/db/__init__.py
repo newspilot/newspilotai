@@ -5,6 +5,7 @@ from newspilot.db.engine import make_engine, make_session_factory
 from newspilot.db.models import (
     Approval,
     Article,
+    ArticleCheck,
     ArticleRevision,
     AuditEntry,
     Base,
@@ -23,6 +24,7 @@ from newspilot.db.models import (
 __all__ = [
     "Approval",
     "Article",
+    "ArticleCheck",
     "ArticleRevision",
     "Category",
     "Lead",
