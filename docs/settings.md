@@ -59,6 +59,10 @@ NewsPilot AI chooses the models and tests them against each other.
 | Setting | What it is | Default |
 |---|---|---|
 | `scout.max_age_hours` | Feed items older than this are skipped as no longer news | `72` |
+| `quality.min_score` | The lowest quality score (0 to 100) that passes; below it, or with a must-fix problem, the article is held | `60` |
+| `info_gain.min` | The lowest information gain (0 to 5) that passes; below it the article is held as adding too little | `2` |
+| `quality.max_copy_run` | A paragraph repeating this many words in a row from one source counts as copying | `25` |
+| `quality.max_quote_words` | The longest quotation allowed, in words | `30` |
 | `draft.min_words` | A shorter draft gets one more attempt with more context; if still short, it is held for an editor | `400` |
 | `leads.min_score` | Story ideas scoring below this (0 to 10) are skipped rather than sent to editors | `6` |
 | `models.score` | Model that rates new story ideas and suggests a category (in batches) | `deepseek/deepseek-v4.1-flash-1017` |

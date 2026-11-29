@@ -368,3 +368,30 @@ class ResearchSource(Base):
     words: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     fetched_via: Mapped[str] = mapped_column(String(16), nullable=False)
     fetched_at: Mapped[dt.datetime] = _now()
+
+
+# ── Quality checks (migration 0009) ────────────────────────────────────────────────────────────────────────────────
+
+
+class ArticleCheck(Base):
+    """One quality check of one exact revision. Append-only."""
+
+    __tablename__ = "article_checks"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    article_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    revision_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    quality_passed: Mapped[bool] = mapped_column(nullable=False)
+    gain_passed: Mapped[bool] = mapped_column(nullable=False)
+    credit_passed: Mapped[bool] = mapped_column(nullable=False)
+    score: Mapped[int | None] = mapped_column(Integer)
+    gain: Mapped[int | None] = mapped_column(Integer)
+    restated: Mapped[float | None] = mapped_column()
+    words: Mapped[int] = mapped_column(Integer, nullable=False)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text)
+    findings: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    checked_at: Mapped[dt.datetime] = _now()
