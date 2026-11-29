@@ -16,8 +16,8 @@ cannot drift apart.
 | Cache | Redis, optional, for caches only | Nothing in Redis is a source of truth. |
 | LLM and search | OpenRouter, plus search providers. Usage and cost are recorded per article; the engine sets no spending cap. | A measured cost per article, without blocking work |
 | Publishing limits | Optional site settings (per day, per category, per source outlet, minimum gap), off by default | The owner decides the pace, with help text on Google's scaled-content policy |
-| Publishing | Adapters behind one interface: `create_or_update`, `delete`, `health_check` | WordPress, Ghost, Webflow, headless CMSs, webhooks and the content API |
-| Approval | A state machine in the engine. The dashboard is the main review surface; Slack and email notify. | Approval cannot depend on one chat tool. |
+| Publishing | Adapters behind one interface: `create_or_update`, `delete`, `health_check` | Open source: a built-in simple website and Directus. The hosted service adds other CMS connectors, an articles API and webhooks. |
+| Approval | A state machine in the engine. The admin panel is the main review surface; Slack and email notify. | Approval cannot depend on one chat tool. |
 
 ## Tenancy and row-level security
 
@@ -207,4 +207,17 @@ scripts/         repository checks
 ee/              hosted-service code under a commercial licence (never imported by the core)
 ```
 
-The API, worker and dashboard apps will join as `apps/` when they are built.
+The worker, the simple admin panel and the simple website will join as `apps/` when they are built.
+
+## Open source and the hosted service
+
+NewsPilot AI is one engine with two editions. This repository is the open-source edition, and it is complete for
+running your own site: every step of the pipeline and every quality gate is here.
+
+| | Open source (this repository, AGPL-3.0) | Hosted service (separate, not in this repository) |
+|---|---|---|
+| Pipeline and quality gates | All of it | The same engine |
+| Admin | A simple admin panel | A fuller admin, with plans, billing and team features |
+| Publishing | A built-in simple website, and a Directus connector | Also WordPress, Ghost and Webflow connectors, a WordPress plugin, themes and custom domains |
+| For developers | The database and the command line | An articles API with SDKs, and webhooks |
+| Models | You choose them | Chosen and tested by NewsPilot AI |
