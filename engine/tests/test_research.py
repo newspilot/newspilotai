@@ -22,6 +22,7 @@ from newspilot.tenancy import tenant_session
 from tests.fakes import FakeWeb
 
 HEADLINE = "City council approves riverside housing budget"
+FAKE_EXA = "exa-test-" + "e" * 24  # a fake credential: never a real one in tests
 ORIGINAL = "https://original.example/news/council-budget"
 
 
@@ -307,7 +308,7 @@ def test_exa_adapter_sends_the_key_and_records_usage(sessions, ctx):
 
     exa = ExaSearch(
         http=httpx.Client(transport=httpx.MockTransport(handler)),
-        keys=KeyResolver(env={"NEWSPILOT_EXA_API_KEY": "exa-test-" + "e" * 24}),
+        keys=KeyResolver(env={"NEWSPILOT_EXA_API_KEY": FAKE_EXA}),
     )
     lead_id = _approved_lead(sessions, ctx)
     with tenant_session(sessions, ctx) as s:
@@ -315,7 +316,7 @@ def test_exa_adapter_sends_the_key_and_records_usage(sessions, ctx):
         with pytest.raises(SearchError):
             exa.contents(s, ORIGINAL, lead_id=lead_id)
     assert r.outlet == "a.example" and r.published_at.isoformat() == "2026-11-29T07:00:00+00:00"
-    assert seen[0].headers["x-api-key"].startswith("exa-test-")
+    assert seen[0].headers["x-api-key"] == FAKE_EXA
     body = json.loads(seen[0].content)
     assert body["category"] == "news" and body["numResults"] == 8
     with tenant_session(sessions, ctx) as s:
