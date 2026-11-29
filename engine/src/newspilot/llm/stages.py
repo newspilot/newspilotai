@@ -58,6 +58,12 @@ STAGES: dict[str, Stage] = {
             {"model": "deepseek/deepseek-v4.1-flash-1017", "temperature": 0.2, "max_tokens": 4000},
         ),
         Stage(
+            "image_brief",
+            "image search terms",
+            "Picks short search terms for a licensed photo, and a scene for an illustration if none is found.",
+            {"model": "deepseek/deepseek-v4.1-flash-1017", "temperature": 0.0, "max_tokens": 600},
+        ),
+        Stage(
             "image_check",
             "image check",
             "Looks at a candidate image and says whether it fits the story.",

@@ -107,6 +107,23 @@ def set_rule(session: Session, domain: str, rule: str, note: str | None = None) 
     return row
 
 
+def set_press_images(session: Session, domain: str, allowed: bool) -> OutletRule:
+    """The site owner allows (or stops) using this outlet's own images: for example a company's or a public body's
+    newsroom whose images are meant for the press. Recorded as the owner's decision; not a machine-checked licence."""
+    ctx = current_context(session)
+    domain = normalize_domain(domain)
+    row = session.get(OutletRule, (ctx.tenant_id, domain))
+    if row is None:
+        row = OutletRule(tenant_id=ctx.tenant_id, domain=domain, rule="allow", updated_by=ctx.actor)
+        session.add(row)
+    if allowed and row.rule in ("block", "link_only"):
+        raise ValueError(f"{domain} is {row.rule}: its pages are not used, so its images cannot be either")
+    row.press_images, row.updated_by, row.updated_at = allowed, ctx.actor, func.now()
+    session.flush()
+    audit.record(session, "outlet.press_images", target_type="outlet", target_id=domain, details={"allowed": allowed})
+    return row
+
+
 def remove_rule(session: Session, domain: str) -> bool:
     ctx = current_context(session)
     row = session.get(OutletRule, (ctx.tenant_id, normalize_domain(domain)))

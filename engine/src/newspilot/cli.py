@@ -16,6 +16,7 @@
   newspilot outlet set SLUG DOMAIN RULE         allow, block or link_only (cite and link, never use the text)
   newspilot outlet list SLUG
   newspilot outlet remove SLUG DOMAIN
+  newspilot outlet press SLUG DOMAIN on|off      allow this outlet's own images (a newsroom's press images)
   newspilot scout run SLUG                      read every enabled feed now and create leads
   newspilot score run SLUG                      score new story ideas and shortlist the best (needs an AI key)
   newspilot lead list SLUG [--status STATUS]    story ideas, best first (default: shortlisted)
@@ -138,6 +139,10 @@ def main(argv: list[str] | None = None) -> int:
     r_set.add_argument("rule", choices=["allow", "block", "link_only"])
     r_set.add_argument("--note")
     outlet.add_parser("list", help="list outlet rules").add_argument("slug")
+    r_press = outlet.add_parser("press", help="allow or stop using an outlet's own press images")
+    r_press.add_argument("slug")
+    r_press.add_argument("domain")
+    r_press.add_argument("state", choices=["on", "off"])
     r_rm = outlet.add_parser("remove", help="remove an outlet rule")
     r_rm.add_argument("slug")
     r_rm.add_argument("domain")
@@ -526,9 +531,13 @@ def _sources_command(args) -> None:
             except ValueError as e:
                 raise SystemExit(str(e)) from e
             print(f"{rule.domain}: {rule.rule}")
+        elif args.group == "outlet" and args.cmd == "press":
+            rule = sources.set_press_images(s, args.domain, args.state == "on")
+            print(f"{rule.domain}: press images {'allowed' if rule.press_images else 'not used'}")
         elif args.group == "outlet" and args.cmd == "list":
             for rule in sources.all_rules(s):
-                print(f"{rule.domain}\t{rule.rule}\t{rule.note or ''}")
+                press = "press images" if rule.press_images else ""
+                print(f"{rule.domain}\t{rule.rule}\t{press}\t{rule.note or ''}")
         elif args.group == "outlet" and args.cmd == "remove":
             print("removed" if sources.remove_rule(s, args.domain) else "no rule for that domain")
 

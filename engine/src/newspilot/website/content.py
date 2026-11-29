@@ -27,7 +27,8 @@ SUMMARY_FIELDS = (
     "category.name,category.slug,author.name,author.slug,redirect_to"
 )
 STORY_FIELDS = (
-    SUMMARY_FIELDS + ",content,featured_image_credit,meta_title,meta_description,dateline,key_takeaways,key_facts,"
+    SUMMARY_FIELDS + ",content,featured_image_credit,featured_image_licence_url,featured_image_source_url,"
+    "meta_title,meta_description,dateline,key_takeaways,key_facts,"
     "corrections,is_sponsored,has_affiliate_links,ai_disclosure,redirect_to.slug,redirect_to.category.slug,"
     "author.role,author.description,author.image,author.location,author.experience,author.alumni_of,"
     "author.expertise,author.credentials,author.previously"
@@ -49,6 +50,12 @@ def _time(value: Any) -> dt.datetime | None:
     except ValueError:
         return None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.UTC)
+
+
+def _http(value: Any) -> str:
+    """A web address safe to link to, or empty."""
+    text = str(value or "").strip()
+    return text if text.startswith(("https://", "http://")) and " " not in text else ""
 
 
 def _list(value: Any) -> list:
@@ -127,6 +134,8 @@ class Summary:
 class Story(Summary):
     body: str = ""
     image_credit: str = ""
+    image_licence_url: str = ""
+    image_source_url: str = ""
     meta_title: str = ""
     meta_description: str = ""
     dateline: str = ""
@@ -165,6 +174,8 @@ def _story(d: dict[str, Any], cms_url: str | None) -> Story:
     return _summary(
         d, Story, body=sanitize.clean(d.get("content"), cms_url=cms_url),
         image_credit=d.get("featured_image_credit") or "",
+        image_licence_url=_http(d.get("featured_image_licence_url")),
+        image_source_url=_http(d.get("featured_image_source_url")),
         meta_title=d.get("meta_title") or "", meta_description=d.get("meta_description") or "",
         dateline=d.get("dateline") or "", takeaways=[str(x) for x in _list(d.get("key_takeaways"))],
         facts=[f for f in _list(facts) if isinstance(f, dict) and f.get("label") and f.get("value")],

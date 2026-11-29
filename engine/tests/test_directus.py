@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from newspilot import directus, directus_schema, leads, publish_mode, settings, workflow
-from newspilot.db import Approval, Article, ArticleRevision, Author, Category
+from newspilot.db import Approval, Article, ArticleImageState, ArticleRevision, Author, Category
 from newspilot.secret_store import SecretStore, SecretValue
 from newspilot.tenancy import TenantContext, tenant_session
 
@@ -28,6 +28,7 @@ class FakeDirectus:
         self.data: dict[str, dict[int, dict]] = {}
         self.layout = layout if layout is not None else {}
         self.requests: list[tuple[str, str]] = []
+        self.files: dict[str, dict] = {}
         self._ids = itertools.count(1)
         self._clock = itertools.count(1)
 
@@ -51,6 +52,8 @@ class FakeDirectus:
         rows = list(self.data.get(collection, {}).values())
         if "filter[slug][_eq]" in filters:
             rows = [r for r in rows if r.get("slug") == filters["filter[slug][_eq]"]]
+        if "filter[id][_eq]" in filters:
+            rows = [r for r in rows if str(r["id"]) == str(filters["filter[id][_eq]"])]
         if "filter[id][_in]" in filters:
             wanted = set(filters["filter[id][_in]"].split(","))
             rows = [r for r in rows if str(r["id"]) in wanted]
@@ -64,6 +67,11 @@ class FakeDirectus:
         row = {"id": next(self._ids), **data}
         self.data.setdefault(collection, {})[row["id"]] = row
         return self._stamp(row, BOT)
+
+    def upload(self, data, filename, media_type, *, title, description):
+        file_id = f"file-{len(self.files) + 1}"
+        self.files[file_id] = {"data": data, "type": media_type, "title": title, "description": description}
+        return file_id
 
     def update(self, collection, item_id, data, *, user=BOT):
         row = self.data[collection][int(item_id)]
@@ -149,6 +157,8 @@ def _article(sessions, ctx, *, mode="human", category="city"):
         workflow.submit_for_review(s, art.id)
         if mode == "auto":
             workflow.auto_approve(s, art.id, ALL_PASS)
+        # The image step ran (and found nothing): the article may go to Directus (see test_images for images).
+        s.add(ArticleImageState(article_id=art.id, tenant_id=ctx.tenant_id, has="none"))
         return art.id
 
 

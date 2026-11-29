@@ -197,6 +197,27 @@ global set of collections (`newspilot.directus_schema`): Articles, Categories, a
 - **Safety:** Directus addresses must be public `https://` addresses unless the operator sets
   `NEWSPILOT_ALLOW_PRIVATE_CMS=1`.
 
+## Images
+
+`newspilot.images` and `newspilot.image_search` ([`images.md`](images.md)) give each checked article a main image
+before it goes to Directus.
+
+- **Candidates, in order:**
+  - reference pages that declare an open licence, or that come from outlets the owner marked as press
+    (`outlet_rules.press_images`);
+  - Wikimedia Commons;
+  - Openverse.
+
+  Only CC0, public domain, CC BY and CC BY-SA, at least 800 pixels wide, read from the file itself.
+- **Vision check:** a vision model checks each candidate. It fails open, as chosen, and the result is recorded.
+- **Fallback:** an AI illustration (flat style, no people, text or logos), labelled inside the file with IPTC
+  `trainedAlgorithmicMedia` and in its credit.
+- **Records:** `article_images` stores the provenance of each image (rows are replaced, never rewritten).
+  `article_image_state` drives the backfill: 1, 3, 12, 24 and 48 hours, for up to 14 days. An editor's own image in
+  Directus is never replaced.
+- **Never blocking:** an article is sent once its first search has run, or after 30 minutes. A failing image step
+  never stops publishing.
+
 ## The built-in website
 
 `newspilot.website` adds the website's routes to `newspilot serve` ([`website.md`](website.md)).

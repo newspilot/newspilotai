@@ -38,13 +38,14 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from newspilot import audit, categories, settings, slack, workflow
+from newspilot import audit, categories, images, settings, slack, workflow
 from newspilot.db.models import (
     Article,
+    ArticleImageState,
     ArticlePublication,
     ArticleRevision,
     Author,
@@ -64,6 +65,7 @@ URL_SETTING = "directus.url"
 ACCESS_KEY_NAME = "directus.token"
 ALLOW_PRIVATE_ENV = "NEWSPILOT_ALLOW_PRIVATE_CMS"
 CMS_SYNC_MINUTES = 15
+IMAGE_WAIT = dt.timedelta(minutes=30)
 PER_PASS = 10
 TIMEOUT_SECONDS = 20
 MAX_ASSET_BYTES = 15 * 1024 * 1024
@@ -140,6 +142,16 @@ class DirectusClient:
 
     def update(self, collection: str, item_id: str, data: dict[str, Any]) -> dict[str, Any]:
         return self.request("PATCH", f"/items/{collection}/{item_id}", json=data)
+
+    def upload(self, data: bytes, filename: str, media_type: str, *, title: str, description: str) -> str:
+        """Add a file to Directus Files. Returns its id."""
+        r = self._http.post(
+            f"{self.base}/files", data={"title": title, "description": description},
+            files={"file": (filename, data, media_type)}, headers={"Authorization": f"Bearer {self._token.reveal()}"},
+        )  # fmt: skip
+        if r.status_code >= 400:
+            raise DirectusError(r.status_code, r.text[:300])
+        return str(r.json()["data"]["id"])
 
     def asset(self, file_id: str, width: int | None = None) -> tuple[bytes, str] | None:
         """An image file, resized by Directus when asked (falls back to the original if resizing is not allowed).
@@ -386,6 +398,7 @@ def _item(session: Session, article: Article, rev: ArticleRevision, author: Auth
         "meta_description": _clip(rev.standfirst, 160),
         "sources": sources,
         "newspilot_id": str(article.id),
+        **images.directus_fields(images.current(session, article.id)),
     }
 
 
@@ -437,10 +450,16 @@ def run(
 def _send_new(sessions, ctx, client, cfg: DirectusConfig, out: PublishResult) -> None:
     with tenant_session(sessions, ctx) as s:
         sent = select(ArticlePublication.article_id)
+        # Wait for the first image search (newspilot.images), but never more than IMAGE_WAIT_MINUTES.
+        searched = select(ArticleImageState.article_id)
         ids = list(
             s.scalars(
                 select(Article.id)
-                .where(Article.status.in_(("in_review", "approved")), Article.id.not_in(sent))
+                .where(
+                    Article.status.in_(("in_review", "approved")),
+                    Article.id.not_in(sent),
+                    or_(Article.id.in_(searched), Article.created_at < func.now() - IMAGE_WAIT),
+                )
                 .order_by(Article.created_at)
                 .limit(PER_PASS)
             )

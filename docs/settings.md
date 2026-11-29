@@ -74,6 +74,7 @@ NewsPilot AI chooses the models and tests them against each other.
 | `models.rewrite` | Model that edits the draft into the house style | `anthropic/claude-haiku-5.5` |
 | `models.review` | Model that checks the article against its sources (use a different family from drafting) | `anthropic/claude-haiku-5.5` |
 | `models.seo` | Model for the headline, description and tags, and for scoring story ideas | `deepseek/deepseek-v4.1-flash-1017` |
+| `models.image_brief` | Model that picks search terms for a licensed photo, and a scene for an illustration | `deepseek/deepseek-v4.1-flash-1017` |
 | `models.image_check` | Model that checks whether a candidate image fits the story | `google/gemini-2.5-flash-lite` |
 | `models.image` | Model that draws a labelled illustration when no licensed photo is found | `black-forest-labs/flux.2-klein-4b` |
 

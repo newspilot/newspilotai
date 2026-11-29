@@ -18,7 +18,9 @@ Do not call this while holding row locks: a model call can take a minute or more
 
 from __future__ import annotations
 
+import base64
 import os
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -75,6 +77,20 @@ def _text(data: dict[str, Any]) -> tuple[str, str | None]:
     if isinstance(content, list):  # some providers return content parts
         content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
     return str(content), choice.get("finish_reason")
+
+
+def _image(data: dict[str, Any]) -> tuple[bytes, str] | None:
+    """The first image in a reply: OpenRouter returns it as a data: URL in message.images."""
+    message = ((data.get("choices") or [{}])[0].get("message")) or {}
+    for item in message.get("images") or []:
+        url = ((item or {}).get("image_url") or {}).get("url") or ""
+        match = re.match(r"^data:(image/(?:png|jpeg|webp));base64,(.+)$", url, re.S)
+        if match:
+            try:
+                return base64.b64decode(match.group(2), validate=False), match.group(1)
+            except ValueError:
+                return None
+    return None
 
 
 def _cost(value: Any) -> Decimal | None:
@@ -224,6 +240,53 @@ class LLMClient:
                 request_id=reply.request_id,
             )
             return reply
+        raise ProviderError(last_error)
+
+    def image(self, session: Session, prompt: str, *, article_id: uuid.UUID | None = None) -> tuple[bytes, str]:
+        """Generate an image for the "image" step. Returns its bytes and media type. Usage is recorded as "image"."""
+        choice = (self._router or get_router()).choose(session, "image", article_id=article_id)
+        if choice.route.provider != "openrouter":
+            raise LLMError(f"provider {choice.route.provider!r} is not supported yet")
+        key = self._keys.resolve(session, choice.route.provider)
+        payload = {
+            "model": choice.route.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "modalities": ["image"],
+            "usage": {"include": True},
+        }
+        headers = {"Authorization": f"Bearer {key.value.reveal()}", "X-Title": "NewsPilot AI"}
+        base = {"kind": "image", "stage": "image", "provider": "openrouter", "model": choice.route.model,
+                "variant": choice.variant, "key_source": key.source, "article_id": article_id}  # fmt: skip
+        last_error = "no attempt made"
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            started = time.monotonic()
+            try:
+                resp = self._http.post(f"{self._base}/chat/completions", json=payload, headers=headers)
+            except httpx.TransportError as e:
+                last_error = f"network error: {type(e).__name__}"
+                usage.record(session, **base, ok=False, error=last_error, latency_ms=_ms(started))
+                if attempt < MAX_ATTEMPTS:
+                    self._sleep(2 ** (attempt - 1))
+                    continue
+                raise ProviderError(last_error) from e
+            if resp.status_code != 200:
+                last_error = _error_message(resp)
+                usage.record(session, **base, ok=False, error=last_error, latency_ms=_ms(started))
+                if resp.status_code in (401, 403) and key.source == "tenant":
+                    self._mark_key_invalid(session, key, last_error)
+                if resp.status_code in RETRY_STATUS and attempt < MAX_ATTEMPTS:
+                    self._sleep(2 ** (attempt - 1))
+                    continue
+                raise ProviderError(last_error, resp.status_code)
+            data = resp.json()
+            found = _image(data)
+            u = data.get("usage") or {}
+            usage.record(session, **{**base, "model": data.get("model") or choice.route.model}, ok=found is not None,
+                         error=None if found else "no image in the reply", cost_usd=_cost(u.get("cost")),
+                         latency_ms=_ms(started), request_id=data.get("id"))  # fmt: skip
+            if found is None:
+                raise EmptyReplyError(f"{choice.route.model} returned no image")
+            return found
         raise ProviderError(last_error)
 
     @staticmethod

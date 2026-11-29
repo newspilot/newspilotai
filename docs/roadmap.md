@@ -12,7 +12,7 @@ Each phase ends with an evidence gate: the next phase starts only once the previ
 - Pipeline steps: scout (done: sources, outlet rules, safe fetcher), score (done), research (done), draft (done), quality gate and information-gain hold (done)
 - The worker: one process runs every site's steps on a schedule, with retries (done)
 - Slack approvals: story ideas posted with Approve, Urgent and Reject buttons, and `newspilot serve` for the clicks (done)
-- Licensed-image pipeline with stored provenance
+- Licensed-image pipeline with stored provenance, labelled AI illustrations and a backfill (done)
 - Publishing: a Directus connector with one global layout, authors and bylines, and approval by publishing in
   Directus (done); a built-in simple website that shows Directus's published articles (done)
 - A simple admin panel for review and settings, with Slack and email notifications
