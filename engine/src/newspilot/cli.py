@@ -27,6 +27,8 @@
   newspilot check run SLUG ARTICLE_ID           quality check: fix, then pass to review, auto-approve, or hold
   newspilot worker run [--tick SECONDS]         run every site's pipeline, pass after pass (stop with Ctrl+C)
   newspilot worker once [SLUG]                  one pass (for one site, or all)
+  newspilot serve [--host HOST] [--port PORT]   the web process: Slack button clicks at /slack/SLUG/interactions
+  newspilot slack test SLUG                     check the site's Slack setup by posting a short message
 
 Secret values are never accepted as command-line arguments, because those end up in shell history and process
 lists.
@@ -164,6 +166,12 @@ def main(argv: list[str] | None = None) -> int:
     w_run.add_argument("--tick", type=float, default=60.0, help="seconds between passes (default 60)")
     worker_cmd.add_parser("once", help="one pass").add_argument("slug", nargs="?")
 
+    serve = sub.add_parser("serve", help="run the web process (Slack button clicks)")
+    serve.add_argument("--host", default="0.0.0.0", help="address to listen on (default 0.0.0.0)")  # noqa: S104
+    serve.add_argument("--port", type=int, default=8000, help="port (default 8000)")
+    slack_cmd = sub.add_parser("slack").add_subparsers(dest="cmd", required=True)
+    slack_cmd.add_parser("test", help="post a test message to the site's channel").add_argument("slug")
+
     category = sub.add_parser("category").add_subparsers(dest="cmd", required=True)
     c_set = category.add_parser("set", help="add or update a category")
     c_set.add_argument("slug")
@@ -228,6 +236,24 @@ def main(argv: list[str] | None = None) -> int:
         _research_command(args)
     elif args.group == "worker":
         _worker_command(args)
+    elif args.group == "serve":
+        import logging
+
+        import uvicorn
+
+        from newspilot.web import create_app
+
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+        uvicorn.run(create_app(_sessions()), host=args.host, port=args.port, proxy_headers=True)
+    elif args.group == "slack":
+        from newspilot import slack
+
+        sessions = _sessions()
+        try:
+            team = slack.send_test_message(sessions, _context(sessions, args.slug))
+        except (slack.SlackNotReady, slack.SlackError) as e:
+            raise SystemExit(str(e)) from e
+        print(f"connected to the Slack workspace {team!r}: a test message was posted to the channel")
     elif args.group == "check":
         from newspilot import gate
         from newspilot.llm.client import LLMClient

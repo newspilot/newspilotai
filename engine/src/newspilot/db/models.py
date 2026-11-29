@@ -212,6 +212,8 @@ class Lead(Base):
     # Retries by the worker (migration 0010): research and drafting share this counter.
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     next_attempt_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Approved with "Urgent" (migration 0011): researched and drafted before other ideas.
+    urgent: Mapped[bool] = mapped_column(nullable=False, server_default="false")
     # Who approved the story idea (for example in Slack). Always a person.
     approved_by: Mapped[str | None] = mapped_column(Text)
     approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
@@ -415,3 +417,18 @@ class TenantSchedule(Base):
     last_score_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     last_run_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     last_run_note: Mapped[str | None] = mapped_column(Text)
+
+
+class LeadNotice(Base):
+    """A story idea posted to editors (in Slack for now): where, so it is posted once and removed after a decision."""
+
+    __tablename__ = "lead_notices"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("leads.id"), nullable=False)
+    via: Mapped[str] = mapped_column(String(16), nullable=False)
+    channel: Mapped[str] = mapped_column(Text, nullable=False)
+    message_ref: Mapped[str] = mapped_column(Text, nullable=False)
+    posted_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    cleared_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
