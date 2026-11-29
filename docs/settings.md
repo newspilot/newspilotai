@@ -23,13 +23,14 @@ text, `scope` (`site` or `operator`) and `level` (`basic` or `advanced`).
 
 ## What site owners see
 
-**Site settings page.** About eleven basic settings, plus a few advanced ones behind a "More options" link.
+**Site settings page.** About twelve basic settings, plus a few advanced ones behind a "More options" link.
 
 | Group | Setting | Default | Status |
 |---|---|---|---|
 | Site | Name, address (URL) | set during setup | planned |
 | Site | Language (a code such as `en`, `hi`, `pt-BR`) | `en` | **built** (`site.language`) |
 | Site | What the site covers, and for whom (one or two sentences; story ideas are scored against it) | empty | **built** (`site.audience`) |
+| Site | House style, in the owner's own words (optional; added to the writer's instructions) | empty | **built** (`site.house_style`) |
 | Site | Time zone | chosen during setup | planned |
 | Site | Publisher name and public contact (shown in the AI disclosure) | set during setup | stored on the tenant; page planned |
 | Publishing | Who approves the final text: a person, or auto-publish | a person | **built** (`tenants.publish_mode`) |
@@ -58,6 +59,7 @@ NewsPilot AI chooses the models and tests them against each other.
 | Setting | What it is | Default |
 |---|---|---|
 | `scout.max_age_hours` | Feed items older than this are skipped as no longer news | `72` |
+| `draft.min_words` | A shorter draft gets one more attempt with more context; if still short, it is held for an editor | `400` |
 | `leads.min_score` | Story ideas scoring below this (0 to 10) are skipped rather than sent to editors | `6` |
 | `models.score` | Model that rates new story ideas and suggests a category (in batches) | `deepseek/deepseek-v4.1-flash-1017` |
 | `models.draft` | Model that writes the article from the research pack | `openai/gpt-6-luna-pro` |
@@ -103,6 +105,6 @@ can replace this whole mechanism with its own model router (`NEWSPILOT_MODEL_ROU
 | `telegram_bot_token`, `telegram_channel_id` | 2 | **Connections**: social channels (later) |
 | `icc_rankings_every_days` | 1 | Not in the core. It belongs to a subject-specific plugin, outside this repository. |
 
-**Result:** 75 settings, six model routes and a feed list become about **11 basic site settings** and a few
+**Result:** 75 settings, six model routes and a feed list become about **12 basic site settings** and a few
 advanced ones. Connections, sources, categories and authors each get their own page. Everything else is
 automatic, or an operator setting.
