@@ -9,8 +9,8 @@ Each phase ends with an evidence gate: the next phase starts only once the previ
 - Pipeline tables and the approval state machine, with "human" (default) and opt-in "auto" publishing modes
 - Usage and cost recorded per article (no spending caps), and model routing with a pluggable router
 - Publishing limits as optional site settings, with help text (no limits in code)
-- Pipeline steps: scout (done: sources, outlet rules, safe fetcher), score, research, draft, quality gate,
-  information-gain hold
+- Pipeline steps: scout (done: sources, outlet rules, safe fetcher), score (done), research, draft, quality
+  gate, information-gain hold
 - Licensed-image pipeline with stored provenance
 - A first publish adapter, and a thin review dashboard with Slack and email notifications
 - An evaluation suite: frozen source items with deterministic checks and an LLM judge, run on every prompt or

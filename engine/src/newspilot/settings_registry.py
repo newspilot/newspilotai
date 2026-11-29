@@ -42,6 +42,9 @@ class SettingDef:
     maximum: int | None = None
     scope: str = "site"
     level: str = "basic"
+    # For text settings: a regular expression the whole value must match, and how to describe it in an error.
+    pattern: str | None = None
+    pattern_hint: str = ""
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS or self.scope not in SCOPES or self.level not in LEVELS:
@@ -63,7 +66,12 @@ class SettingDef:
                 return False
             raise InvalidSettingError(f"{self.key}: expected yes or no, got {value!r}")
         if self.kind == "text":
-            return str(value)
+            text = str(value).strip()
+            if self.pattern and not re.fullmatch(self.pattern, text):
+                raise InvalidSettingError(f"{self.key}: {self.pattern_hint or 'invalid value'}")
+            if self.maximum is not None and len(text) > self.maximum:
+                raise InvalidSettingError(f"{self.key}: at most {self.maximum} characters")
+            return text
         if self.kind == "int_map":
             if isinstance(value, str):
                 value = _parse_map(self.key, value)
@@ -136,6 +144,16 @@ def _parse_map(key: str, text: str) -> dict[str, str]:
 
 
 GROUPS: dict[str, tuple[str, str]] = {
+    "site": (
+        "Your site",
+        "Who the site is for and what it publishes. NewsPilot AI uses this to judge which story ideas fit, and to "
+        "write in the right language.",
+    ),
+    "story_ideas": (
+        "Story ideas",
+        "New items from your sources are scored for your readers. The best ideas are sent to your editors for "
+        "approval, and the rest are skipped with a reason you can see.",
+    ),
     "models": (
         "AI models",
         "Which AI model each step of the pipeline uses. On a self-hosted install you choose them here; the values "
@@ -163,6 +181,37 @@ GROUPS: dict[str, tuple[str, str]] = {
 }
 
 _DEFS = [
+    SettingDef(
+        key="site.language",
+        kind="text",
+        default="en",
+        group="site",
+        label="Language",
+        help="The language your site publishes in, as a language code: en, hi, es, pt-BR and so on. Sources can "
+        "be in any language; articles are written in this one.",
+        pattern=r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*",
+        pattern_hint="use a language code such as en, hi, es or pt-BR",
+    ),
+    SettingDef(
+        key="site.audience",
+        kind="text",
+        default="",
+        maximum=600,
+        group="site",
+        label="What your site covers, and for whom",
+        help="One or two sentences, for example 'Local news, sport and events for readers in and around the "
+        "city.' Story ideas are scored against this, so be specific about what is in and out of scope.",
+    ),
+    SettingDef(
+        key="leads.daily_ideas",
+        kind="int",
+        default=None,
+        minimum=1,
+        group="story_ideas",
+        label="Story ideas per day sent for approval",
+        help="The most story ideas to send to your editors in any 24 hours, best first. Empty means no limit: every "
+        "idea that scores well enough is sent. Setting a number keeps the approval queue short.",
+    ),
     SettingDef(
         key="publish.daily_limit",
         kind="int",
@@ -210,6 +259,20 @@ _DEFS = [
 ]
 
 _DEFS += [
+    SettingDef(
+        key="leads.min_score",
+        kind="int",
+        default=6,
+        minimum=0,
+        maximum=10,
+        group="scouting",
+        scope="operator",
+        level="advanced",
+        label="Minimum score for a story idea (0 to 10)",
+        help="Story ideas scoring below this are skipped rather than sent to editors. The score adds up reader "
+        "interest (0-3), whether it is real news (0-3) and whether readers would search for it (0-4), minus 3 if "
+        "the site covered the same event in the last three days.",
+    ),
     SettingDef(
         key="scout.max_age_hours",
         kind="int",

@@ -46,9 +46,15 @@ STAGES: dict[str, Stage] = {
             {"model": "anthropic/claude-haiku-5.5", "temperature": 0.0, "max_tokens": 4000},
         ),
         Stage(
+            "score",
+            "story-idea scoring",
+            "Rates new story ideas for the site's readers and suggests a category. Runs in batches, so it is cheap.",
+            {"model": "deepseek/deepseek-v4.1-flash-1017", "temperature": 0.0, "max_tokens": 4000},
+        ),
+        Stage(
             "seo",
             "headline and metadata",
-            "Writes the headline, description and tags, and scores story ideas.",
+            "Writes the headline, description and tags.",
             {"model": "deepseek/deepseek-v4.1-flash-1017", "temperature": 0.2, "max_tokens": 4000},
         ),
         Stage(

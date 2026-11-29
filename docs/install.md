@@ -52,6 +52,10 @@ newspilot setting list my-site                  # publishing settings, with help
 newspilot source add my-site https://example.org/feed.xml --name "Example"
 newspilot outlet set my-site paywalled.example link_only   # cite and link, never use the text
 newspilot scout run my-site                     # read the feeds now and create leads
+newspilot setting set my-site site.audience "What the site covers, and for whom"
+newspilot category set my-site local "Local" --description "News from the city and nearby"
+newspilot score run my-site                     # score new ideas (needs an OpenRouter key)
+newspilot lead list my-site                     # the shortlist, best first
 ```
 
 Keep the master key in your host's secret manager or a git-ignored env file, never in the repository. Back it up

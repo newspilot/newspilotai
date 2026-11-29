@@ -16,6 +16,11 @@
   newspilot outlet list SLUG
   newspilot outlet remove SLUG DOMAIN
   newspilot scout run SLUG                      read every enabled feed now and create leads
+  newspilot score run SLUG                      score new story ideas and shortlist the best (needs an AI key)
+  newspilot lead list SLUG [--status STATUS]    story ideas, best first (default: shortlisted)
+  newspilot category set SLUG CAT "Name" [--description TEXT]
+  newspilot category list SLUG
+  newspilot category mode SLUG CAT human|auto|site   who approves articles in this category ("site" follows the site)
 
 Secret values are never accepted as command-line arguments, because those end up in shell history and process
 lists.
@@ -29,7 +34,18 @@ import sys
 import textwrap
 import uuid
 
-from newspilot import config, migrations, scout, settings, settings_registry, sources
+from newspilot import (
+    categories,
+    config,
+    leads,
+    migrations,
+    publish_mode,
+    scoring,
+    scout,
+    settings,
+    settings_registry,
+    sources,
+)
 from newspilot.db import Tenant, make_engine, make_session_factory
 from newspilot.secret_store import LocalKeyProvider, SecretStore, new_master_key
 from newspilot.tenancy import TenantContext, active_tenant_ids, create_tenant, tenant_id_for_slug, tenant_session
@@ -112,6 +128,26 @@ def main(argv: list[str] | None = None) -> int:
     scouting = sub.add_parser("scout").add_subparsers(dest="cmd", required=True)
     scouting.add_parser("run", help="scout every enabled feed now").add_argument("slug")
 
+    score = sub.add_parser("score").add_subparsers(dest="cmd", required=True)
+    score.add_parser("run", help="score new story ideas").add_argument("slug")
+
+    lead = sub.add_parser("lead").add_subparsers(dest="cmd", required=True)
+    l_list = lead.add_parser("list", help="list story ideas")
+    l_list.add_argument("slug")
+    l_list.add_argument("--status", default="shortlisted")
+
+    category = sub.add_parser("category").add_subparsers(dest="cmd", required=True)
+    c_set = category.add_parser("set", help="add or update a category")
+    c_set.add_argument("slug")
+    c_set.add_argument("category")
+    c_set.add_argument("name")
+    c_set.add_argument("--description")
+    category.add_parser("list", help="list categories").add_argument("slug")
+    c_mode = category.add_parser("mode", help="who approves articles in a category")
+    c_mode.add_argument("slug")
+    c_mode.add_argument("category")
+    c_mode.add_argument("mode", choices=["human", "auto", "site"])
+
     args = parser.parse_args(argv)
 
     if args.group == "db":
@@ -158,7 +194,60 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{args.key} = {_show(value)}")
     elif args.group in ("source", "outlet", "scout"):
         _sources_command(args)
+    elif args.group in ("score", "lead", "category"):
+        _ideas_command(args)
     return 0
+
+
+def _ideas_command(args) -> None:
+    sessions = _sessions()
+    ctx = _context(sessions, args.slug)
+    if args.group == "score":
+        from newspilot.llm.client import LLMClient
+
+        r = scoring.run(sessions, ctx, LLMClient())
+        skipped = ", ".join(f"{k} {v}" for k, v in sorted(r.skipped.items())) or "none"
+        print(
+            f"scored {r.scored}, shortlisted {r.shortlisted}, skipped: {skipped}, expired {r.expired}, "
+            f"left for the next run {r.unscored}"
+        )
+        for err in r.errors:
+            print(f"  model error: {err}")
+        return
+    with tenant_session(sessions, ctx) as s:
+        if args.group == "lead":
+            from sqlalchemy import select
+
+            from newspilot.db import Lead
+
+            rows = (
+                leads.waiting_for_editor(s)
+                if args.status == "shortlisted"
+                else list(
+                    s.scalars(
+                        select(Lead)
+                        .where(Lead.status == args.status)
+                        .order_by(Lead.score.desc().nulls_last())
+                        .limit(50)
+                    )
+                )
+            )
+            for row in rows:
+                score = "-" if row.score is None else f"{row.score:g}"
+                print(f"{row.id}\t{score}\t{row.title[:80]}\t{row.score_reason or ''}")
+        elif args.cmd == "set":
+            cat = categories.upsert(s, slug=args.category, name=args.name, description=args.description)
+            print(f"{cat.slug}: {cat.name}")
+        elif args.cmd == "list":
+            for cat in categories.all_active(s):
+                mode = cat.publish_mode or "follows the site"
+                print(f"{cat.slug}\t{cat.name}\t{mode}\t{cat.description or ''}")
+        elif args.cmd == "mode":
+            cat = categories.by_slug(s, args.category)
+            if cat is None:
+                raise SystemExit(f"no category {args.category!r}")
+            publish_mode.set_category_mode(s, cat.id, None if args.mode == "site" else args.mode)
+            print(f"{cat.slug}: {args.mode}")
 
 
 def _sources_command(args) -> None:
@@ -210,6 +299,8 @@ def _sources_command(args) -> None:
 def _show(value) -> str:
     if value is None or value == {}:
         return "not set (no limit)"
+    if value == "":
+        return "not set"
     if isinstance(value, dict):
         return ", ".join(f"{k}={v}" for k, v in value.items())
     return str(value)

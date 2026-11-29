@@ -70,6 +70,17 @@ editor; it never publishes it.
   address. **Outlet rules** decide per domain: `block` (never used), `link_only` (can be a lead and be cited, but
   its text is never fetched or used) or `allow`. A feed that sends `tdm-reservation: 1` makes its own items
   link-only. No language is assumed.
+- **Scoring** (`newspilot.scoring`): new leads are scored in batches by the `score` model. It sees the site's own
+  description (`site.audience`), its language, its categories with their descriptions, and what the site covered
+  in the last three days. The score (0 to 10) adds up reader interest (0-3), real news (0-3) and reader demand
+  (0-4), minus 3 if the event was already covered. The model also flags items that report the same event, and
+  suggests a category, so this works in any language.
+  - Leads at or above `leads.min_score` are shortlisted for an editor, best first, up to `leads.daily_ideas` if the
+    site sets one.
+  - The rest are skipped with a reason, and an editor can still approve them.
+  - Stale leads expire.
+  - If the model cannot answer, leads stay `new` for the next run. Nothing reaches an editor unscored.
+  - Feed text is fenced in the prompt and treated as data, and replies are parsed strictly.
 - **Research:** at least two independent sources, or one source plus first-party data.
 - **Quality gate:** a fact check against the source pack by a different model family from the writer, plus
   deterministic checks (length, banned phrases, attribution).

@@ -102,7 +102,7 @@ def approve(session: Session, lead_id, category_id=None) -> Lead:
     if not is_human(actor):
         raise PermissionError(f"{actor!r} is not a person; only a person can approve a lead")
     lead = _lead(session, lead_id)
-    if lead.status not in ("new", "shortlisted"):
+    if lead.status not in ("new", "shortlisted", "skipped"):  # an editor may rescue a skipped idea
         raise ValueError(f"cannot approve a lead that is {lead.status}")
     lead.status, lead.approved_by, lead.approved_at, lead.updated_at = "approved", actor, func.now(), func.now()
     if category_id is not None:
@@ -129,3 +129,15 @@ def set_status(session: Session, lead_id, status: str) -> Lead:
     session.flush()
     audit.record(session, "lead.status", target_type="lead", target_id=str(lead.id), details={"status": status})
     return lead
+
+
+def waiting_for_editor(session: Session, limit: int = 50) -> list[Lead]:
+    """Shortlisted story ideas, best first: what a notifier (Slack, email, the dashboard) shows editors."""
+    current_context(session)
+    stmt = (
+        select(Lead)
+        .where(Lead.status == "shortlisted")
+        .order_by(Lead.score.desc().nulls_last(), Lead.created_at)
+        .limit(limit)
+    )
+    return list(session.scalars(stmt))
