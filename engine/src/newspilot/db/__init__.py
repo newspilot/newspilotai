@@ -14,6 +14,7 @@ from newspilot.db.models import (
     TenantKey,
     TenantSecret,
     TenantSetting,
+    UsageRecord,
 )
 
 __all__ = [
@@ -28,6 +29,7 @@ __all__ = [
     "TenantKey",
     "TenantSecret",
     "TenantSetting",
+    "UsageRecord",
     "make_engine",
     "make_session_factory",
 ]

@@ -48,6 +48,26 @@ text, `scope` (`site` or `operator`) and `level` (`basic` or `advanced`).
 | Categories and authors | The site's real categories (synced from its CMS). Each one has its approval mode (person or auto), an optional daily limit (`publish.category_daily_limits`) and the author who writes it. |
 | Team | Who can approve stories and articles. |
 
+## Operator settings
+
+These are for whoever runs the installation. On a self-hosted install that is the site owner, and the settings
+page shows them under "More options" with an "operator" tag. On the hosted service they are not shown:
+NewsPilot AI chooses the models and tests them against each other.
+
+| Setting | What it is | Default |
+|---|---|---|
+| `models.draft` | Model that writes the article from the research pack | `openai/gpt-6-luna-pro` |
+| `models.rewrite` | Model that edits the draft into the house style | `anthropic/claude-haiku-5.5` |
+| `models.review` | Model that checks the article against its sources (use a different family from drafting) | `anthropic/claude-haiku-5.5` |
+| `models.seo` | Model for the headline, description and tags, and for scoring story ideas | `deepseek/deepseek-v4.1-flash-1017` |
+| `models.image_check` | Model that checks whether a candidate image fits the story | `google/gemini-2.5-flash-lite` |
+| `models.image` | Model that draws a labelled illustration when no licensed photo is found | `black-forest-labs/flux.2-klein-4b` |
+
+Each value is either a model ID (`vendor/model`) or JSON with `model`, `temperature` (0 to 2) and `max_tokens`.
+The defaults are the models the maintainers' own sites ran in production in November 2026. Another installation
+can replace this whole mechanism with its own model router (`NEWSPILOT_MODEL_ROUTER`); see
+[architecture.md](architecture.md#ai-models).
+
 ## What happened to each of the old bot settings
 
 | Old settings | Count | Where they go |

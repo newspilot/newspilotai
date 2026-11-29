@@ -8,11 +8,14 @@ makes sense, it is a setting here, off by default, with help text so the owner c
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from typing import Any
 
-KINDS = ("int", "bool", "text", "int_map")
+from newspilot.llm.stages import MODEL_ID, STAGES
+
+KINDS = ("int", "bool", "text", "int_map", "model")
 # site: the site owner sees and changes it. operator: whoever runs the installation (on a self-hosted install that is
 # the site owner too; on the hosted service it is NewsPilot AI, and customers do not see it).
 SCOPES = ("site", "operator")
@@ -72,7 +75,40 @@ class SettingDef:
                     raise InvalidSettingError(f"{self.key}: {slug!r} is not a category slug")
                 out[slug] = self._int(n)
             return out
+        if self.kind == "model":
+            return self._model(value)
         raise InvalidSettingError(f"{self.key}: unknown kind {self.kind!r}")
+
+    def _model(self, value: Any) -> dict[str, Any]:
+        """A model route: "vendor/model", or {"model": ..., "temperature": 0-2, "max_tokens": n} (JSON on the CLI)."""
+        if isinstance(value, str):
+            text = value.strip()
+            try:
+                value = json.loads(text) if text.startswith("{") else {"model": text}
+            except ValueError as e:
+                raise InvalidSettingError(f"{self.key}: not valid JSON") from e
+        if not isinstance(value, dict):
+            raise InvalidSettingError(f"{self.key}: expected a model ID or a JSON object")
+        unknown = set(value) - {"model", "temperature", "max_tokens"}
+        if unknown:
+            raise InvalidSettingError(f"{self.key}: unknown fields {sorted(unknown)}")
+        model = value.get("model")
+        if not isinstance(model, str) or not MODEL_ID.match(model):
+            raise InvalidSettingError(f"{self.key}: model must look like vendor/model-name, got {model!r}")
+        out: dict[str, Any] = {"model": model}
+        if value.get("temperature") is not None:
+            try:
+                temperature = float(value["temperature"])
+            except (TypeError, ValueError) as e:
+                raise InvalidSettingError(f"{self.key}: temperature must be a number") from e
+            if not 0 <= temperature <= 2:
+                raise InvalidSettingError(f"{self.key}: temperature must be between 0 and 2")
+            out["temperature"] = temperature
+        if value.get("max_tokens") is not None:
+            out["max_tokens"] = SettingDef(self.key, "int", None, "", "", "", minimum=1, maximum=200_000)._int(
+                value["max_tokens"]
+            )
+        return out
 
     def _int(self, value: Any) -> int:
         if isinstance(value, bool):
@@ -100,6 +136,13 @@ def _parse_map(key: str, text: str) -> dict[str, str]:
 
 
 GROUPS: dict[str, tuple[str, str]] = {
+    "models": (
+        "AI models",
+        "Which AI model each step of the pipeline uses. On a self-hosted install you choose them here; the values "
+        "shown are the defaults. On the hosted service, NewsPilot AI chooses and tests the models, and this group "
+        "is not shown. For an honest quality check, the review step should use a different model family from the "
+        "drafting step, so a model does not grade its own work.",
+    ),
     "publishing": (
         "Publishing pace",
         "NewsPilot AI applies no publishing limit unless you set one here. Every limit below is off by default.\n\n"
@@ -159,6 +202,20 @@ _DEFS = [
         help="The shortest time between two new articles going live. Empty means no gap. Spacing articles out "
         "avoids bursts of many pages at once.",
     ),
+]
+
+_DEFS += [
+    SettingDef(
+        key=f"models.{stage.name}",
+        kind="model",
+        default=dict(stage.default),
+        group="models",
+        scope="operator",
+        level="advanced",
+        label=f"Model: {stage.label}",
+        help=stage.purpose,
+    )
+    for stage in STAGES.values()
 ]
 
 REGISTRY: dict[str, SettingDef] = {d.key: d for d in _DEFS}

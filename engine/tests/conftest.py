@@ -57,8 +57,9 @@ def database():
 
 @pytest.fixture(scope="session")
 def app_engine(database):
-    # A small pool, so tests really do reuse pooled connections across tenants.
-    engine = make_engine(database["app_url"], pool_size=1, max_overflow=0)
+    # One pooled connection, so tests really do reuse it across tenants. One overflow connection for usage records,
+    # which are written in their own transaction while the caller's is still open.
+    engine = make_engine(database["app_url"], pool_size=1, max_overflow=1)
     yield engine
     engine.dispose()
 
