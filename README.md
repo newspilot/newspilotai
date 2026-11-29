@@ -45,6 +45,19 @@ Then follow [`docs/install.md`](docs/install.md) to set up the database and your
 (`pipx install newspilot`), a Docker image, a Docker Compose bundle and one-click deploy templates are planned
 for the first release. The full list, with the status of each, is in [`docs/install.md`](docs/install.md).
 
+## Open source and the hosted service
+
+NewsPilot AI is one engine with two editions. This repository is the open-source edition, and it is complete for
+running your own site: every step of the pipeline and every quality gate is here.
+
+| | Open source (this repository, AGPL-3.0) | Hosted service (separate, not in this repository) |
+|---|---|---|
+| Pipeline and quality gates | All of it | The same engine |
+| Admin | A simple admin panel | A fuller admin, with plans, billing and team features |
+| Publishing | A built-in simple website, and a Directus connector | Also WordPress, Ghost and Webflow connectors, a WordPress plugin, themes and custom domains |
+| For developers | The database and the command line | An articles API with SDKs, and webhooks |
+| Models | You choose them | Chosen and tested by NewsPilot AI |
+
 ## How it is organised
 
 | Path | What |

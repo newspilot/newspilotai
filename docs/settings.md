@@ -45,7 +45,7 @@ text, `scope` (`site` or `operator`) and `level` (`basic` or `advanced`).
 
 | Page | What is on it |
 |---|---|
-| Connections | The CMS (WordPress, Ghost, Directus and others), Slack, Google Search Console, and later email and social channels. Each uses a "Connect" flow that checks the connection. |
+| Connections | Where to publish (open source: the built-in website or Directus; the hosted service adds WordPress, Ghost and Webflow), Slack, Google Search Console, and later email and social channels. Each uses a "Connect" flow that checks the connection. |
 | Sources | Feeds and sites to watch, and outlets to avoid. |
 | Categories and authors | The site's real categories (synced from its CMS). Each one has its approval mode (person or auto), an optional daily limit (`publish.category_daily_limits`) and the author who writes it. |
 | Team | Who can approve stories and articles. |

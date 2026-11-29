@@ -2,7 +2,8 @@
 
 NewsPilot AI is **pre-alpha**. Today the engine provides the storage layer (tenancy, encrypted secrets, the
 approval workflow, publishing settings) and an administration command line. The pipeline that finds and drafts
-stories, the publish adapters and the dashboard are being built now; see the [roadmap](roadmap.md).
+stories is in place. The worker, the simple admin panel, the built-in website and the Directus connector are being
+built now; see the [roadmap](roadmap.md).
 
 ## Ways to run it
 
@@ -14,8 +15,6 @@ stories, the publish adapters and the dashboard are being built now; see the [ro
 | Docker Compose | `docker compose up -d` (engine and PostgreSQL together) | a single-server install | [Development database](#a-development-database-with-docker) **available now**; full stack planned: first release |
 | One-click templates | a "Deploy" button for Coolify, then Railway, Render and DigitalOcean | publishers who do not want a terminal | Planned |
 | Dev container / Codespaces | "Open in GitHub Codespaces" | trying it, or contributing, without installing anything | Planned |
-| WordPress connector plugin | install from the wordpress.org plugin directory | WordPress sites | Planned, with the WordPress publish adapter |
-| Content API SDKs | `pip install` (Python) or `npm install` (TypeScript) | developers with their own frontend | Planned, with the content API |
 | Helm chart | `helm install` | Kubernetes operators | Later, if there is demand |
 
 Every release will be versioned, with a changelog. Docker images will be built by GitHub Actions from the tagged
@@ -23,7 +22,8 @@ source, with signed build provenance and a software bill of materials, so you ca
 code. The commands in the table use names that are planned and not yet published. Until a release exists, install
 from source.
 
-If you would rather not host it yourself, a hosted service is planned. It runs the same engine.
+If you would rather not host it yourself, a hosted service is planned. It runs the same engine and adds CMS
+connectors (WordPress, Ghost, Webflow), an articles API and webhooks. Those are not part of this repository.
 
 ## From source
 
