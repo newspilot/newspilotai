@@ -66,6 +66,7 @@ ALLOW_PRIVATE_ENV = "NEWSPILOT_ALLOW_PRIVATE_CMS"
 CMS_SYNC_MINUTES = 15
 PER_PASS = 10
 TIMEOUT_SECONDS = 20
+MAX_ASSET_BYTES = 15 * 1024 * 1024
 WATCHED = ("in_review", "approved", "published", "unpublished")
 READ_FIELDS = "id,status,title,short_description,content,user_updated,review_checklist,date_updated"
 
@@ -139,6 +140,28 @@ class DirectusClient:
 
     def update(self, collection: str, item_id: str, data: dict[str, Any]) -> dict[str, Any]:
         return self.request("PATCH", f"/items/{collection}/{item_id}", json=data)
+
+    def asset(self, file_id: str, width: int | None = None) -> tuple[bytes, str] | None:
+        """An image file, resized by Directus when asked (falls back to the original if resizing is not allowed).
+        Only images, and at most MAX_ASSET_BYTES."""
+        attempts = [{"width": width, "quality": 80, "format": "auto", "withoutEnlargement": "true"}] if width else []
+        for params in [*attempts, {}]:
+            with self._http.stream("GET", f"{self.base}/assets/{file_id}", params=params,
+                                   headers={"Authorization": f"Bearer {self._token.reveal()}"}) as r:  # fmt: skip
+                if r.status_code in (400, 403) and params:
+                    continue  # resizing not allowed in this Directus: send the original
+                if r.status_code != 200:
+                    return None
+                media_type = r.headers.get("content-type", "").split(";")[0].strip().lower()
+                if not media_type.startswith("image/") or media_type == "image/svg+xml":
+                    return None  # never serve scripts or documents from a site's address
+                data = bytearray()
+                for chunk in r.iter_bytes():
+                    data += chunk
+                    if len(data) > MAX_ASSET_BYTES:
+                        return None
+                return bytes(data), media_type
+        return None
 
     def existing_layout(self) -> dict[str, set[str]]:
         names = {c["collection"] for c in self.request("GET", "/collections") or []}

@@ -1,0 +1,8 @@
+{#- SPDX-License-Identifier: AGPL-3.0-only -#}
+{% extends "base.html" %}{% from "_cards.html" import card %}
+{% block main %}
+<h1>{% if query %}Results for “{{ query }}”{% else %}Search{% endif %}</h1>
+{% if query and items %}<div class="grid">{% for s in items %}{{ card(s) }}{% endfor %}</div>
+{% elif query %}<p>No articles match. Try other words.</p>
+{% else %}<p>Type at least two letters in the search box above.</p>{% endif %}
+{% endblock %}

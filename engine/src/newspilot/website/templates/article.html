@@ -1,0 +1,42 @@
+{#- SPDX-License-Identifier: AGPL-3.0-only -#}
+{% extends "base.html" %}{% from "_cards.html" import card %}
+{% set title = story.meta_title or story.title %}{% set description = story.meta_description or story.standfirst %}{% set noindex = story.noindex %}
+{% block social %}
+<meta property="og:type" content="article">
+<meta property="og:title" content="{{ story.title }}">
+{% if description %}<meta property="og:description" content="{{ description | truncate(200, killwords=False, end='…') }}">{% endif %}
+<meta property="og:url" content="{{ site.base_url }}{{ story.path }}">
+{% if story.image %}<meta property="og:image" content="{{ site.base_url }}/media/{{ story.image }}?w=1280">{% endif %}
+{% if story.published_at %}<meta property="article:published_time" content="{{ story.published_at | iso }}">{% endif %}
+{% if story.modified %}<meta property="article:modified_time" content="{{ story.modified | iso }}">{% endif %}
+{% if story.section %}<meta property="article:section" content="{{ story.section.name }}">{% endif %}
+<meta name="twitter:card" content="{{ 'summary_large_image' if story.image else 'summary' }}">
+{% endblock %}
+{% block main %}
+<article class="narrow">
+  {% if story.section %}<a class="kicker" href="{{ story.section.path }}">{{ story.section.name }}</a>{% endif %}
+  <h1>{{ story.title }}</h1>
+  {% if story.standfirst %}<p class="lead">{{ story.standfirst }}</p>{% endif %}
+  <div class="meta">
+    {% if story.author %}By <a href="{{ story.author.path }}" rel="author">{{ story.author.name }}</a> · {% endif %}
+    {% if story.dateline %}{{ story.dateline }} · {% endif %}
+    <time datetime="{{ story.published_at | iso }}">{{ story.published_at | date }}</time>
+    {% if story.updated_at and story.published_at and story.updated_at > story.published_at %} · Updated <time datetime="{{ story.updated_at | iso }}">{{ story.updated_at | date }}</time>{% endif %}
+  </div>
+  {% if not story.reviewed_by_person %}<p class="label">{{ auto_label }}</p>{% endif %}
+  {% if story.sponsored %}<p class="label">Sponsored: paid for by another organisation.</p>{% endif %}
+  {% if story.affiliate %}<p class="label">This article contains affiliate links: we may earn a commission from purchases.</p>{% endif %}
+  {% if story.image %}<figure class="hero"><img src="/media/{{ story.image }}?w=1280" srcset="/media/{{ story.image }}?w=640 640w, /media/{{ story.image }}?w=1280 1280w, /media/{{ story.image }}?w=1920 1920w" sizes="(max-width:760px) 100vw, 720px" alt="{{ story.image_alt }}" width="1280" height="720" fetchpriority="high">{% if story.image_credit %}<figcaption>{{ story.image_credit }}</figcaption>{% endif %}</figure>{% endif %}
+  {% if story.takeaways %}<aside class="box" aria-labelledby="takeaways"><h2 id="takeaways">Key points</h2><ul>{% for t in story.takeaways %}<li>{{ t }}</li>{% endfor %}</ul></aside>{% endif %}
+  {% if story.facts %}<aside class="box" aria-labelledby="facts"><h2 id="facts">Quick facts</h2><dl class="facts">{% for f in story.facts %}<dt>{{ f.label }}</dt><dd>{{ f.value }}</dd>{% endfor %}</dl></aside>{% endif %}
+  <div class="body">{{ story.body | safe }}</div>
+  {% if story.corrections %}<aside class="box" aria-labelledby="corrections"><h2 id="corrections">Corrections</h2><ul>{% for c in story.corrections %}<li>{% if c.date %}<strong>{{ c.date }}:</strong> {% endif %}{{ c.text }}</li>{% endfor %}</ul></aside>{% endif %}
+  {% if story.tags %}<ul class="tags" aria-label="Topics">{% for t in story.tags %}<li><a href="/tag/{{ t | slug | urlencode }}">{{ t }}</a></li>{% endfor %}</ul>{% endif %}
+  {% if story.author %}{% set a = story.author %}
+  <section class="author-box" aria-label="About the author">
+    {% if a.image %}<img src="/media/{{ a.image }}?w=320" alt="" width="72" height="72" loading="lazy">{% endif %}
+    <div><h2><a href="{{ a.path }}">{{ a.name }}</a></h2>{% if a.role %}<p class="meta">{{ a.role }}</p>{% endif %}{% if a.bio %}<p>{{ a.bio }}</p>{% endif %}</div>
+  </section>{% endif %}
+</article>
+{% if related %}<section aria-labelledby="more"><h2 id="more">More in {{ story.section.name }}</h2><div class="grid">{% for s in related %}{{ card(s, False) }}{% endfor %}</div></section>{% endif %}
+{% endblock %}

@@ -64,6 +64,8 @@ class Tenant(Base):
     # The publisher that takes editorial responsibility (shown on articles and the AI-use policy page).
     publisher_name: Mapped[str | None] = mapped_column(Text)
     publisher_contact: Mapped[str | None] = mapped_column(Text)
+    # The built-in website's host name (migration 0013), for example news.example.com.
+    domain: Mapped[str | None] = mapped_column(Text, unique=True)
     # "human" (default): a person approves every final text. "auto": see workflow.auto_approve. Set in migration 0002.
     publish_mode: Mapped[str] = mapped_column(String(8), nullable=False, server_default="human")
     publish_mode_set_by: Mapped[str | None] = mapped_column(Text)

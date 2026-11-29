@@ -27,7 +27,10 @@ text, `scope` (`site` or `operator`) and `level` (`basic` or `advanced`).
 
 | Group | Setting | Default | Status |
 |---|---|---|---|
-| Site | Name, address (URL) | set during setup | planned |
+| Site | Name, address (URL) | set during setup | **built** (the tenant's name, and `newspilot tenant domain`) |
+| Website | Logo (an image in Directus) | the site's name | **built** (`website.logo`) |
+| Website | Accent colour | `#1a56db` | **built** (`website.accent`) |
+| Website (advanced) | Footer text | © the publisher | **built** (`website.footer`) |
 | Site | Language (a code such as `en`, `hi`, `pt-BR`) | `en` | **built** (`site.language`) |
 | Site | What the site covers, and for whom (one or two sentences; story ideas are scored against it) | empty | **built** (`site.audience`) |
 | Site | House style, in the owner's own words (optional; added to the writer's instructions) | empty | **built** (`site.house_style`) |

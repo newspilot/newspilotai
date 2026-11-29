@@ -77,6 +77,12 @@ def tenant_id_for_slug(sessions: sessionmaker[Session], slug: str) -> uuid.UUID 
         return session.execute(text("SELECT newspilot_tenant_id(:slug)"), {"slug": slug}).scalar_one()
 
 
+def tenant_for_domain(sessions: sessionmaker[Session], domain: str) -> uuid.UUID | None:
+    """The active site whose website is at this host name, if any."""
+    with sessions() as session:
+        return session.execute(text("SELECT newspilot_tenant_for_domain(:d)"), {"d": domain}).scalar_one()
+
+
 def active_tenant_ids(sessions: sessionmaker[Session]) -> list[uuid.UUID]:
     with sessions() as session:
         return list(session.execute(text("SELECT * FROM newspilot_active_tenant_ids()")).scalars())

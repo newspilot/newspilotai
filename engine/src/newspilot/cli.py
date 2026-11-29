@@ -4,6 +4,7 @@
   newspilot db upgrade                          run migrations (as NEWSPILOT_MIGRATION_DATABASE_URL)
   newspilot tenant create SLUG "Name"           add a publication
   newspilot tenant list                         list active publications
+  newspilot tenant domain SLUG DOMAIN           the built-in website's address, for example news.example.com
   newspilot secret new-master-key               print a new value for NEWSPILOT_MASTER_KEY
   newspilot secret set SLUG NAME                store a secret; the value is read from standard input
   newspilot secret list SLUG                    list secrets (names, status, fingerprints; never values)
@@ -98,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
     t_create = tenant.add_parser("create", help="add a publication")
     t_create.add_argument("slug")
     t_create.add_argument("name")
+    t_domain = tenant.add_parser("domain", help="set the built-in website's address")
+    t_domain.add_argument("slug")
+    t_domain.add_argument("domain", help="a host name such as news.example.com, or none")
     tenant.add_parser("list", help="list active publications")
 
     secret = sub.add_parser("secret").add_subparsers(dest="cmd", required=True)
@@ -211,6 +215,25 @@ def main(argv: list[str] | None = None) -> int:
     elif args.group == "tenant" and args.cmd == "create":
         tenant_id = create_tenant(_sessions(), args.slug, args.name)
         print(f"created tenant {args.slug} ({tenant_id})")
+    elif args.group == "tenant" and args.cmd == "domain":
+        import sqlalchemy.exc
+
+        sessions = _sessions()
+        ctx = _context(sessions, args.slug)
+        domain = None if args.domain.lower() == "none" else args.domain.strip().lower().rstrip(".")
+        if domain and domain.startswith(("http://", "https://")):
+            raise SystemExit("give the host name only, for example news.example.com")
+        try:
+            with tenant_session(sessions, ctx) as session:
+                session.get(Tenant, ctx.tenant_id).domain = domain
+                session.flush()
+                from newspilot import audit
+
+                audit.record(session, "tenant.domain", target_type="tenant", target_id=args.slug,
+                             details={"domain": domain})  # fmt: skip
+        except sqlalchemy.exc.IntegrityError as e:
+            raise SystemExit(f"{domain!r} is not a valid host name, or another site already uses it") from e
+        print(f"{args.slug}: website at https://{domain}/" if domain else f"{args.slug}: no website address")
     elif args.group == "tenant" and args.cmd == "list":
         sessions = _sessions()
         for tenant_id in active_tenant_ids(sessions):
