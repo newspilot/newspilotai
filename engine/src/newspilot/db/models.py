@@ -152,7 +152,7 @@ class AuditEntry(Base):
 # is a person's sign-off on one exact revision (by content hash). The database refuses to publish a revision that
 # has no matching human approval, whatever the application code does.
 
-LEAD_STATUSES = ("new", "shortlisted", "approved", "drafting", "drafted", "rejected", "expired")
+LEAD_STATUSES = ("new", "shortlisted", "skipped", "approved", "drafting", "drafted", "rejected", "expired")
 PUBLISH_MODES = ("human", "auto")
 DISCLOSURES = ("pending", "human_reviewed", "not_human_reviewed")
 ARTICLE_STATUSES = ("draft", "held", "in_review", "approved", "rejected", "published", "unpublished")
@@ -170,6 +170,8 @@ class Category(Base):
     slug: Mapped[str] = mapped_column(String(100), nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     external_id: Mapped[str | None] = mapped_column(Text)
+    # What belongs here, in the site owner's words (migration 0006). Used to suggest a category for a story idea.
+    description: Mapped[str | None] = mapped_column(Text)
     publish_mode: Mapped[str | None] = mapped_column(String(8))
     publish_mode_set_by: Mapped[str | None] = mapped_column(Text)
     publish_mode_set_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
@@ -196,6 +198,11 @@ class Lead(Base):
     published_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     outlet: Mapped[str | None] = mapped_column(String(253))
     link_only: Mapped[bool] = mapped_column(nullable=False, server_default="false")
+    # Scoring (migration 0006).
+    score_reason: Mapped[str | None] = mapped_column(Text)
+    suggested_category_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    duplicate_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    scored_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     # Who approved the story idea (for example in Slack). Always a person.
     approved_by: Mapped[str | None] = mapped_column(Text)
     approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))

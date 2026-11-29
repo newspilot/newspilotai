@@ -44,7 +44,9 @@ def test_cli_settings_list_shows_help_and_no_limits_by_default():
 
     out = render_settings([SettingView(d, d.default, False) for d in settings_registry.REGISTRY.values()])
     assert "PUBLISHING PACE" in out and "Google" in out
-    assert out.count("current: not set (no limit)") == len(settings_registry.by_group()["publishing"])
+    unlimited = [d for d in settings_registry.REGISTRY.values() if d.default in (None, {})]
+    assert out.count("current: not set (no limit)") == len(unlimited)
+    assert {d.key for d in unlimited} >= {d.key for d in settings_registry.by_group()["publishing"]}
 
 
 def test_neutral_check_catches_plurals(tmp_path):

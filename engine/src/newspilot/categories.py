@@ -17,19 +17,21 @@ from newspilot.tenancy import current_context
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,99}$")
 
 
-def upsert(session: Session, *, slug: str, name: str, external_id: str | None = None) -> Category:
-    """Add a category, or update its name and CMS id. Its publishing mode is never changed here."""
+def upsert(
+    session: Session, *, slug: str, name: str, external_id: str | None = None, description: str | None = None
+) -> Category:
+    """Add a category, or update its name, CMS id and description. Its publishing mode is never changed here."""
     ctx = current_context(session)
     if not _SLUG.match(slug):
         raise ValueError(f"invalid category slug {slug!r} (lower-case letters, digits and hyphens)")
     cat = session.scalars(select(Category).where(Category.slug == slug)).first()
     if cat is None:
-        cat = Category(tenant_id=ctx.tenant_id, slug=slug, name=name, external_id=external_id)
+        cat = Category(tenant_id=ctx.tenant_id, slug=slug, name=name, external_id=external_id, description=description)
         session.add(cat)
         session.flush()
         audit.record(session, "category.created", target_type="category", target_id=slug)
-    elif (cat.name, cat.external_id) != (name, external_id):
-        cat.name, cat.external_id, cat.updated_at = name, external_id, func.now()
+    elif (cat.name, cat.external_id, cat.description) != (name, external_id, description):
+        cat.name, cat.external_id, cat.description, cat.updated_at = name, external_id, description, func.now()
         session.flush()
         audit.record(session, "category.updated", target_type="category", target_id=slug)
     return cat

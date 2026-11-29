@@ -23,19 +23,20 @@ text, `scope` (`site` or `operator`) and `level` (`basic` or `advanced`).
 
 ## What site owners see
 
-**Site settings page.** About ten basic settings, plus a few advanced ones behind a "More options" link.
+**Site settings page.** About eleven basic settings, plus a few advanced ones behind a "More options" link.
 
 | Group | Setting | Default | Status |
 |---|---|---|---|
 | Site | Name, address (URL) | set during setup | planned |
-| Site | Language | chosen during setup | planned |
+| Site | Language (a code such as `en`, `hi`, `pt-BR`) | `en` | **built** (`site.language`) |
+| Site | What the site covers, and for whom (one or two sentences; story ideas are scored against it) | empty | **built** (`site.audience`) |
 | Site | Time zone | chosen during setup | planned |
 | Site | Publisher name and public contact (shown in the AI disclosure) | set during setup | stored on the tenant; page planned |
 | Publishing | Who approves the final text: a person, or auto-publish | a person | **built** (`tenants.publish_mode`) |
 | Publishing | New articles per day | no limit | **built** (`publish.daily_limit`) |
 | Publishing (advanced) | Minutes between new articles | no gap | **built** (`publish.min_gap_minutes`) |
 | Publishing (advanced) | New articles per day from one source outlet | no limit | **built** (`publish.source_daily_limit`) |
-| Story ideas | Story ideas per day sent for approval | about 10 | planned |
+| Story ideas | Story ideas per day sent for approval | no limit | **built** (`leads.daily_ideas`) |
 | Images | When no licensed photo is found: a labelled AI illustration, no image, or hold for an editor | labelled AI illustration | planned |
 | Links | Add links to the site's own related articles | on | planned |
 
@@ -57,6 +58,8 @@ NewsPilot AI chooses the models and tests them against each other.
 | Setting | What it is | Default |
 |---|---|---|
 | `scout.max_age_hours` | Feed items older than this are skipped as no longer news | `72` |
+| `leads.min_score` | Story ideas scoring below this (0 to 10) are skipped rather than sent to editors | `6` |
+| `models.score` | Model that rates new story ideas and suggests a category (in batches) | `deepseek/deepseek-v4.1-flash-1017` |
 | `models.draft` | Model that writes the article from the research pack | `openai/gpt-6-luna-pro` |
 | `models.rewrite` | Model that edits the draft into the house style | `anthropic/claude-haiku-5.5` |
 | `models.review` | Model that checks the article against its sources (use a different family from drafting) | `anthropic/claude-haiku-5.5` |
@@ -100,6 +103,6 @@ can replace this whole mechanism with its own model router (`NEWSPILOT_MODEL_ROU
 | `telegram_bot_token`, `telegram_channel_id` | 2 | **Connections**: social channels (later) |
 | `icc_rankings_every_days` | 1 | Not in the core. It belongs to a subject-specific plugin, outside this repository. |
 
-**Result:** 75 settings, six model routes and a feed list become about **10 basic site settings** and a few
+**Result:** 75 settings, six model routes and a feed list become about **11 basic site settings** and a few
 advanced ones. Connections, sources, categories and authors each get their own page. Everything else is
 automatic, or an operator setting.
