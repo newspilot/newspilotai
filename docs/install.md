@@ -56,6 +56,8 @@ newspilot setting set my-site site.audience "What the site covers, and for whom"
 newspilot category set my-site local "Local" --description "News from the city and nearby"
 newspilot score run my-site                     # score new ideas (needs an OpenRouter key)
 newspilot lead list my-site                     # the shortlist, best first
+newspilot secret set my-site exa.api_key        # news search for research (or NEWSPILOT_EXA_API_KEY)
+newspilot research run my-site <lead id>        # gather sources for an approved idea
 ```
 
 Keep the master key in your host's secret manager or a git-ignored env file, never in the repository. Back it up

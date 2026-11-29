@@ -81,7 +81,16 @@ editor; it never publishes it.
   - Stale leads expire.
   - If the model cannot answer, leads stay `new` for the next run. Nothing reaches an editor unscored.
   - Feed text is fenced in the prompt and treated as data, and replies are parsed strictly.
-- **Research:** at least two independent sources, or one source plus first-party data.
+- **Research** (`newspilot.research`): runs for leads an editor has approved.
+  - **The original report** is read directly, through the safe fetcher. The search provider's crawler is used only
+    after a *technical* failure, never to get round robots.txt or a 401, 403, 429 or 451 answer.
+  - **Related coverage** comes from the search provider (Exa first; the adapter is pluggable, and its key follows
+    the same site-key-first rule as AI models).
+  - **Outlet rules apply:** `block` is dropped, `link_only` and TDM opt-outs are kept as citations with no text
+    stored (enforced by the database), and `allow` outlets are treated as official.
+  - **Sources count once per outlet**, and the original's outlet never counts as independent.
+  - **Enough to write from** means a readable original of 300+ words plus one independent report of 150+ words, or
+    two independent reports of 150+ words. Otherwise the lead **waits** for more coverage.
 - **Quality gate:** a fact check against the source pack by a different model family from the writer, plus
   deterministic checks (length, banned phrases, attribution).
 - **Originality:** an information-gain hold, similarity limits against each source, and a cap on quote length.

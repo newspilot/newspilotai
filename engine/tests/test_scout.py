@@ -8,40 +8,16 @@ import dataclasses
 import datetime as dt
 import email.utils
 
-import httpx
 import pytest
 from sqlalchemy import select
 
 from newspilot import scout, sources
 from newspilot.db import Lead, Source
-from newspilot.fetch import Fetcher, FetchError, is_public_address
+from newspilot.fetch import FetchError, is_public_address
 from newspilot.tenancy import tenant_session
+from tests.fakes import FakeWeb
 
 NOW = dt.datetime(2026, 11, 29, 12, 0, tzinfo=dt.UTC)
-PUBLIC = "93.184.216.34"
-
-
-class FakeWeb:
-    """Serves scripted responses per URL and counts requests. Unknown URLs get 404."""
-
-    def __init__(self, pages=None, addresses=None):
-        self.pages = dict(pages or {})
-        self.addresses = addresses or {}
-        self.requests: list[httpx.Request] = []
-
-    def resolve(self, host, port):
-        return self.addresses.get(host, [PUBLIC])
-
-    def handler(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        status, headers, body = self.pages.get(str(request.url), (404, {}, b"not found"))
-        return httpx.Response(status, headers=headers, content=body if isinstance(body, bytes) else body.encode())
-
-    def fetcher(self, **kw):
-        return Fetcher(http=httpx.Client(transport=httpx.MockTransport(self.handler)), resolver=self.resolve, **kw)
-
-    def hits(self, url):
-        return sum(1 for r in self.requests if str(r.url) == url)
 
 
 def rfc822(when: dt.datetime) -> str:

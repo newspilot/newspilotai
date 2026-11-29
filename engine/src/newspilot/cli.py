@@ -21,6 +21,8 @@
   newspilot category set SLUG CAT "Name" [--description TEXT]
   newspilot category list SLUG
   newspilot category mode SLUG CAT human|auto|site   who approves articles in this category ("site" follows the site)
+  newspilot research run SLUG LEAD_ID           gather sources for an approved lead (needs an Exa key)
+  newspilot research show SLUG LEAD_ID          the sources gathered, and whether they are enough to write from
 
 Secret values are never accepted as command-line arguments, because those end up in shell history and process
 lists.
@@ -136,6 +138,12 @@ def main(argv: list[str] | None = None) -> int:
     l_list.add_argument("slug")
     l_list.add_argument("--status", default="shortlisted")
 
+    research_cmd = sub.add_parser("research").add_subparsers(dest="cmd", required=True)
+    for cmd in ("run", "show"):
+        p = research_cmd.add_parser(cmd, help=f"{cmd} research for a lead")
+        p.add_argument("slug")
+        p.add_argument("lead_id", type=uuid.UUID)
+
     category = sub.add_parser("category").add_subparsers(dest="cmd", required=True)
     c_set = category.add_parser("set", help="add or update a category")
     c_set.add_argument("slug")
@@ -196,7 +204,34 @@ def main(argv: list[str] | None = None) -> int:
         _sources_command(args)
     elif args.group in ("score", "lead", "category"):
         _ideas_command(args)
+    elif args.group == "research":
+        _research_command(args)
     return 0
+
+
+def _research_command(args) -> None:
+    from newspilot import research
+    from newspilot.db import Lead
+    from newspilot.fetch import Fetcher
+    from newspilot.search import ExaSearch
+
+    sessions = _sessions()
+    ctx = _context(sessions, args.slug)
+    if args.cmd == "run":
+        try:
+            result = research.run_for_lead(sessions, ctx, args.lead_id, fetcher=Fetcher(), search=ExaSearch())
+        except research.ResearchError as e:
+            raise SystemExit(str(e)) from e
+        print(f"{result.status}: {result.note}")
+    with tenant_session(sessions, ctx) as s:
+        lead = s.get(Lead, args.lead_id)
+        if lead is None:
+            raise SystemExit("no such lead")
+        if args.cmd == "show":
+            print(f"{lead.research_status or 'not researched'}: {lead.research_note or ''}")
+        for src in research.pack(s, args.lead_id):
+            how = "citation only" if src.link_only else f"{src.words} words via {src.fetched_via}"
+            print(f"  {src.role}\t{src.outlet_name or src.outlet}\t{how}\t{src.url}")
 
 
 def _ideas_command(args) -> None:

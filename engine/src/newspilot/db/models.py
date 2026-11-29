@@ -203,6 +203,10 @@ class Lead(Base):
     suggested_category_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     duplicate_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     scored_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Research (migration 0007): ready, waiting (for more coverage) or failed.
+    research_status: Mapped[str | None] = mapped_column(String(16))
+    research_note: Mapped[str | None] = mapped_column(Text)
+    researched_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     # Who approved the story idea (for example in Slack). Always a person.
     approved_by: Mapped[str | None] = mapped_column(Text)
     approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
@@ -337,3 +341,28 @@ class OutletRule(Base):
     updated_by: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[dt.datetime] = _now()
     updated_at: Mapped[dt.datetime] = _now()
+
+
+# ── Research (migration 0007) ──────────────────────────────────────────────────────────────────────────────────────
+
+
+class ResearchSource(Base):
+    """One source gathered for a lead. A link-only source is a citation only: its text is never stored."""
+
+    __tablename__ = "research_sources"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    url_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    outlet: Mapped[str] = mapped_column(String(253), nullable=False)
+    outlet_name: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(Text)
+    published_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    link_only: Mapped[bool] = mapped_column(nullable=False, server_default="false")
+    body: Mapped[str | None] = mapped_column(Text)
+    words: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    fetched_via: Mapped[str] = mapped_column(String(16), nullable=False)
+    fetched_at: Mapped[dt.datetime] = _now()
