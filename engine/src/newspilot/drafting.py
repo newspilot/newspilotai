@@ -50,7 +50,7 @@ class DraftError(RuntimeError):
 @dataclass
 class DraftResult:
     lead_id: uuid.UUID
-    status: str  # drafted, held, exists, refused, failed
+    status: str  # drafted, held, exists, refused, failed; for updates: updated, unchanged
     article_id: uuid.UUID | None = None
     words: int = 0
     notes: list[str] = field(default_factory=list)
@@ -179,18 +179,25 @@ def draft_lead(
 ) -> DraftResult:
     with tenant_session(sessions, ctx) as s:
         lead, site, pack = _load(s, ctx, lead_id)
-        if lead.follow_up_of and not regenerate and lead.research_status == "ready":
-            from newspilot import followups
+        from newspilot import followups
 
+        if lead.kind == "refresh":  # a refresh only ever revises its article; it never becomes a new one
+            if lead.research_status != "ready":
+                raise DraftError(f"the refresh has no research ready ({lead.research_status})")
+            follow_up = True if followups.target(s, lead) is not None else None
+        elif lead.follow_up_of and not regenerate and lead.research_status == "ready":
             if followups.target(s, lead) is not None:
                 follow_up = True
             else:  # the article it would update is no longer live: write a new one instead
                 lead.follow_up_of, follow_up = None, False
         else:
             follow_up = False
-    if follow_up:
-        from newspilot import followups
+    if follow_up is None:
+        from newspilot import refresh
 
+        refresh.finish(sessions, ctx, lead_id, "stopped: the article is no longer live")
+        return DraftResult(lead_id, "unchanged", notes=["the article is no longer live"])
+    if follow_up:
         return followups.draft_update(sessions, ctx, lead_id, llm)
 
     with tenant_session(sessions, ctx) as s:

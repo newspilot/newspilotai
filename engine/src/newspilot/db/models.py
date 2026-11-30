@@ -220,6 +220,8 @@ class Lead(Base):
     next_attempt_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     # A new development of this published article (migration 0016): drafting updates it instead of writing anew.
     follow_up_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("articles.id"))
+    # "story" (from a feed) or "refresh" (an editor asked to refresh the follow_up_of article; migration 0017).
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, server_default="story")
     # Approved with "Urgent" (migration 0011): researched and drafted before other ideas.
     urgent: Mapped[bool] = mapped_column(nullable=False, server_default="false")
     # Who approved the story idea (for example in Slack). Always a person.

@@ -25,7 +25,19 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from newspilot import audit, categories, config, directus, leads, publish_mode, settings, slack, sources, timezones
+from newspilot import (
+    audit,
+    categories,
+    config,
+    directus,
+    leads,
+    publish_mode,
+    refresh,
+    settings,
+    slack,
+    sources,
+    timezones,
+)
 from newspilot.admin import auth
 from newspilot.db.models import (
     Article,
@@ -122,6 +134,7 @@ KEY_PROVIDERS = [("openrouter", "OpenRouter", "Runs every AI step: writing, chec
 NAV = [
     (None, [("/admin", "Dashboard", "grid", False), ("/admin/ideas", "Story ideas", "inbox", False)]),
     ("Content", [("/admin/publishing", "Publishing", "send", True), ("/admin/sources", "Feeds & outlets", "rss", False),
+                 ("/admin/refresh", "Refresh an article", "refresh", False),
                  ("/admin/categories", "Categories & authors", "tag", False)]),
     ("Setup", [("/admin/site", "Site & website", "globe", True), ("/admin/connections", "Connections", "plug", True),
                ("/admin/keys", "AI & keys", "key", True), ("/admin/models", "Models", "cpu", True),
@@ -355,6 +368,22 @@ def create_routes(sessions: sessionmaker[Session], *, store=None, slack_factory=
             for c in cats:
                 s.expunge(c)
         return render("ideas.html", request, signed, error=error, ideas=waiting, categories=cats)
+
+    # ── refreshing an article ───────────────────────────────────────────────────────────────────────────────
+
+    def refresh_page(request, ctx, signed, form, error=None):
+        if form:
+            with tenant_session(sessions, ctx) as s:
+                refresh.request(s, one(form, "url"))
+            return done(request)
+        with tenant_session(sessions, ctx) as s:
+            rows = refresh.recent(s)
+            names = {f"user:panel:{u.id}": u.name for u in s.scalars(select(PanelUser))}
+            tenant = s.get(Tenant, ctx.tenant_id)
+            domain = tenant.domain
+        for row in rows:
+            row["asked_by"] = names.get(row["asked_by"], row["asked_by"])
+        return render("refresh.html", request, signed, error=error, refreshes=rows, domain=domain)
 
     # ── settings pages (cards) ──────────────────────────────────────────────────────────────────────────────
 
@@ -687,6 +716,7 @@ def create_routes(sessions: sessionmaker[Session], *, store=None, slack_factory=
         Route("/admin/ideas", view(ideas), methods=both),
         Route("/admin/sources", view(sources_page), methods=both),
         Route("/admin/categories", view(categories_page), methods=both),
+        Route("/admin/refresh", view(refresh_page), methods=both),
         Route("/admin/account", view(account), methods=both),
         Route("/admin/setup", view(setup, admin=True), methods=both),
         *[Route(path, view(settings_page, admin=True), methods=both) for path in SETTINGS_PAGES],

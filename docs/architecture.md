@@ -178,6 +178,27 @@ Rather than a second article, the engine updates the first one (`newspilot.follo
 - **When the target is gone:** if the article was unpublished, archived or held meanwhile, the lead is drafted as
   a new article instead.
 
+## Refreshing an article
+
+An editor can ask for an older article to be refreshed: on the admin panel's **Refresh an article** page, they paste
+its address (`newspilot.refresh`). Nothing is refreshed on a schedule.
+
+- **Which articles:** only articles NewsPilot AI wrote and published on this site, found by their address on the
+  site's domain (or by path). An article written by hand in Directus, one that is not live, or one with a change
+  already waiting is refused with the reason. One refresh per article at a time.
+- **The request** is a story idea of kind `refresh`, approved by the person who asked.
+- **Research:** recent coverage of the article's subject, from its first publication (at least 14 and at most 90
+  days back). The site's own pages, blocked outlets and sources the article already used are left out; outlet rules
+  apply as for any story. With no readable new report, the refresh ends as "nothing new" and the article is left as
+  it is.
+- **Writing:** a real development goes first, in an "Update:" paragraph, and what is out of date is corrected.
+  Otherwise the article gains the context the new reporting gives, and unclear sentences and headings are made
+  clearer. Only what the article or the new sources support. If the model finds nothing worth changing, it says
+  "NO CHANGE" and the article is left as it is.
+- **Checks and approval** are those of a follow-up: an `update` revision, the quality gate against the old and new
+  sources, and in human mode a Directus content version that an editor promotes. A refresh never becomes a new
+  article.
+
 ## Slack approvals
 
 Editors approve story ideas in Slack ([`slack.md`](slack.md) has the setup). The worker posts each shortlisted
