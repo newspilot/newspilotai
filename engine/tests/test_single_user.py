@@ -65,3 +65,21 @@ def test_one_user_mode_refuses_a_superuser(monkeypatch):
     with engine.connect() as c, pytest.raises(config.ConfigError, match="superuser"):
         config.check_single_user(c)
     engine.dispose()
+
+
+def test_hosts_database_url_is_used_in_one_user_mode(monkeypatch):
+    monkeypatch.setenv("NEWSPILOT_SINGLE_DB_USER", "1")
+    monkeypatch.delenv("NEWSPILOT_DATABASE_URL", raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgres://u1abc:pw@db.example.org:5432/d1")
+    assert config.database_url() == config.migration_database_url() == "postgres://u1abc:pw@db.example.org:5432/d1"
+    assert config.app_role() == "u1abc"
+    monkeypatch.delenv("NEWSPILOT_SINGLE_DB_USER")
+    with pytest.raises(config.ConfigError):  # two-user mode never falls back to DATABASE_URL
+        config.database_url()
+
+
+def test_a_repeated_command_name_is_ignored(capsys):
+    from newspilot.cli import main
+
+    main(["newspilot", "secret", "new-master-key"])
+    assert len(capsys.readouterr().out.strip()) == 43

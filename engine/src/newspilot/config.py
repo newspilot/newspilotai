@@ -39,6 +39,9 @@ def single_user() -> bool:
 
 
 def database_url() -> str:
+    # In one-user mode, the host's own DATABASE_URL (Heroku, Render) is used if NEWSPILOT_DATABASE_URL is not set.
+    if single_user() and not os.environ.get("NEWSPILOT_DATABASE_URL", "").strip() and os.environ.get("DATABASE_URL"):
+        return os.environ["DATABASE_URL"].strip()
     return _required("NEWSPILOT_DATABASE_URL")
 
 

@@ -45,8 +45,8 @@ newspilot --help
 
 Then follow [`docs/install.md`](docs/install.md) to set up the database and your first site.
 
-To run a whole installation (the engine, PostgreSQL and Directus) with Docker Compose, or on Coolify, see
-[`docs/deploy.md`](docs/deploy.md). A Python package (`pipx install newspilot`) and a published Docker image come
+To run a whole installation (the engine, PostgreSQL and Directus), see [`docs/deploy.md`](docs/deploy.md): Docker
+Compose on any server, Coolify, a DigitalOcean Droplet, Railway, Render (`render.yaml`) and Heroku (`app.json`). A Python package (`pipx install newspilot`) and a published Docker image come
 with the first release. The full list, with the status of each, is in [`docs/install.md`](docs/install.md).
 
 ## Open source and the hosted service

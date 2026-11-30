@@ -1,0 +1,91 @@
+# Render Blueprint: https://render.com/deploy?repo=https://github.com/newspilot/newspilotai
+#
+# - newspilot-web: the website, admin panel and Slack clicks; newspilot-worker: the pipeline.
+# - newspilot-directus: the CMS, with its files on a persistent disk (disks need a paid instance type).
+# - Two Render PostgreSQL databases: the engine's and Directus's.
+# The engine runs in one-user mode (NEWSPILOT_SINGLE_DB_USER), because Render gives each database one user. Sites
+# are still kept apart; see docs/deploy.md.
+
+envVarGroups:
+  - name: newspilot-engine
+    envVars:
+      - key: NEWSPILOT_MASTER_KEY
+        generateValue: true
+      - key: NEWSPILOT_SINGLE_DB_USER
+        value: "1"
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+
+services:
+  - type: web
+    name: newspilot-web
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: newspilot serve
+    preDeployCommand: newspilot db upgrade
+    healthCheckPath: /healthz
+    plan: starter
+    envVars:
+      - fromGroup: newspilot-engine
+      - key: NEWSPILOT_DATABASE_URL
+        fromDatabase:
+          name: newspilot-db
+          property: connectionString
+      - key: NEWSPILOT_OPENROUTER_API_KEY
+        sync: false
+      - key: NEWSPILOT_EXA_API_KEY
+        sync: false
+
+  - type: worker
+    name: newspilot-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: newspilot worker run
+    plan: starter
+    envVars:
+      - fromGroup: newspilot-engine
+      - key: NEWSPILOT_DATABASE_URL
+        fromDatabase:
+          name: newspilot-db
+          property: connectionString
+      - key: NEWSPILOT_OPENROUTER_API_KEY
+        sync: false
+      - key: NEWSPILOT_EXA_API_KEY
+        sync: false
+
+  - type: web
+    name: newspilot-directus
+    runtime: image
+    image:
+      url: docker.io/directus/directus:12.6.1
+    plan: starter
+    healthCheckPath: /server/ping
+    disk:
+      name: directus-uploads
+      mountPath: /directus/uploads
+      sizeGB: 5
+    envVars:
+      - key: DB_CLIENT
+        value: pg
+      - key: DB_CONNECTION_STRING
+        fromDatabase:
+          name: newspilot-directus-db
+          property: connectionString
+      - key: SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: PUBLIC_URL
+        sync: false
+
+databases:
+  - name: newspilot-db
+    databaseName: newspilot
+    postgresMajorVersion: "16"
+    plan: basic-256mb
+  - name: newspilot-directus-db
+    databaseName: directus
+    postgresMajorVersion: "16"
+    plan: basic-256mb

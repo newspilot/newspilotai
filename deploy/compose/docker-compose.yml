@@ -9,6 +9,7 @@
 #   worker     scouting, scoring, research, drafting, checks, images, publishing (newspilot worker run)
 #   web        the website, the admin panel (/admin) and Slack button clicks, on port 8000 (newspilot serve)
 #   directus   the CMS, on port 8055
+#   caddy      optional (--profile proxy): HTTPS for both, with automatic certificates
 #
 # Put both web ports behind HTTPS (a reverse proxy, or your host's, such as Coolify's). docs/deploy.md has the steps.
 
@@ -67,7 +68,7 @@ services:
     <<: *engine
     command: ["serve", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "${WEB_PORT:-8000}:8000"
+      - "${BIND_ADDRESS:-0.0.0.0}:${WEB_PORT:-8000}:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -92,7 +93,7 @@ services:
       ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD:?set DIRECTUS_ADMIN_PASSWORD}
       PUBLIC_URL: ${DIRECTUS_PUBLIC_URL:-http://localhost:8055}
     ports:
-      - "${DIRECTUS_PORT:-8055}:8055"
+      - "${BIND_ADDRESS:-0.0.0.0}:${DIRECTUS_PORT:-8055}:8055"
     volumes:
       - directus-uploads:/directus/uploads
       - directus-extensions:/directus/extensions
@@ -100,7 +101,29 @@ services:
       postgres:
         condition: service_healthy
 
+  # Optional HTTPS in front of both (`--profile proxy`): Caddy gets certificates from Let's Encrypt for SITE_DOMAIN
+  # and CMS_DOMAIN by itself. Point both domains' DNS at this server first. Used by the DigitalOcean setup.
+  caddy:
+    image: caddy:2.11.8-alpine
+    profiles: ["proxy"]
+    restart: unless-stopped
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-}
+      CMS_DOMAIN: ${CMS_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+      - directus
+
 volumes:
+  caddy-data:
+  caddy-config:
   postgres-data:
   directus-uploads:
   directus-extensions:

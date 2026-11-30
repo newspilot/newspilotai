@@ -99,6 +99,9 @@ def _read_secret(name: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["newspilot"]:  # some hosts pass "newspilot serve" as arguments to the image's entry point
+        argv = argv[1:]
     parser = argparse.ArgumentParser(prog="newspilot", description="NewsPilot AI administration")
     sub = parser.add_subparsers(dest="group", required=True)
 
