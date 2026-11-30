@@ -1,0 +1,63 @@
+# The Python package, on PyPI as `newspilot`.
+# - A version tag (v0.1.0, ...): build the package, check it, and publish it to PyPI with trusted publishing: no
+#   token is stored anywhere; PyPI trusts this workflow, in this repository, through the "pypi" environment.
+# - PyPI side (once, before the first tag): add a pending publisher for project "newspilot", owner "newspilot",
+#   repository "newspilotai", workflow "publish.yml", environment "pypi".
+# - GitHub side: Settings, Environments, "pypi" (add required reviewers there to approve each release by hand).
+name: Publish to PyPI
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The tag matches the package version
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('engine/pyproject.toml', 'rb'))['project']['version'])")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match the package version $version (engine/pyproject.toml)."
+            exit 1
+          fi
+      - name: Build
+        run: |
+          python -m pip install --upgrade "build>=1.2,<2" "twine>=6,<7"
+          python -m build engine --outdir dist
+          python -m twine check --strict dist/*
+      - name: The package installs and runs
+        run: |
+          python -m venv /tmp/check
+          /tmp/check/bin/pip install dist/*.whl
+          /tmp/check/bin/newspilot --version
+          /tmp/check/bin/newspilot quickstart --help > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/newspilot/
+    permissions:
+      id-token: write  # trusted publishing; the action also attaches signed attestations
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

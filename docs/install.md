@@ -1,29 +1,51 @@
 # Installing NewsPilot AI
 
-NewsPilot AI is **pre-alpha**. Today the engine provides the storage layer (tenancy, encrypted secrets, the
-approval workflow, publishing settings) and an administration command line. The pipeline that finds and drafts
-stories is in place. The worker, the simple admin panel, the built-in website and the Directus connector are being
-built now; see the [roadmap](roadmap.md).
+NewsPilot AI 0.1.0 is the first public release (alpha). To try it on your own computer, follow
+[local.md](local.md); for a server, [deploy.md](deploy.md). This page covers the Python package, running from source,
+and the command line.
 
 ## Ways to run it
 
-| Way | You run | Best for | Status |
-|---|---|---|---|
-| [From source](#from-source) | `git clone` and `pip install -e engine` | contributors and early testers | **Available now** |
-| Python package | `pipx install newspilot`, `uv tool install newspilot` or `pip install newspilot` | Python users, servers without Docker | Planned: first release |
-| Docker image | `docker build -t newspilotai .` now; `docker pull ghcr.io/newspilot/newspilotai:<version>` from the first release | most self-hosters | **Available now** (build it); published images: first release |
-| Docker Compose | `docker compose -f deploy/compose/docker-compose.yml up -d` (engine, PostgreSQL and Directus) | a single-server install | **Available now** ([`deploy.md`](deploy.md)) |
-| One-click templates | Coolify (`deploy/coolify/newspilotai.yaml`), then Railway, Render and DigitalOcean | publishers who do not want a terminal | Coolify: from the Git repository now, the template after the first release; others planned |
-| Dev container / Codespaces | "Open in GitHub Codespaces" | trying it, or contributing, without installing anything | Planned |
-| Helm chart | `helm install` | Kubernetes operators | Later, if there is demand |
+| Way | You run | Best for |
+|---|---|---|
+| Docker Compose | `docker compose -f deploy/compose/docker-compose.yml up -d` (engine, PostgreSQL and Directus) | a single server, or your own computer ([local.md](local.md), [deploy.md](deploy.md)) |
+| Docker image | `docker pull ghcr.io/newspilot/newspilotai:0.1.0` | hosts that run containers |
+| Python package | `pipx install newspilot`, `uv tool install newspilot` or `pip install newspilot` | Python users, servers without Docker |
+| One-click templates | Coolify (`deploy/coolify/newspilotai.yaml`), Render (`render.yaml`), Railway, Heroku (`app.json`), a DigitalOcean Droplet | publishers who do not want a terminal ([deploy.md](deploy.md)) |
+| From source | `git clone` and `pip install -e engine` | contributors |
+| Dev container / Codespaces | "Open in GitHub Codespaces" | Planned |
+| Helm chart | `helm install` | Later, if there is demand |
 
-Every release will be versioned, with a changelog. Docker images will be built by GitHub Actions from the tagged
-source, with signed build provenance and a software bill of materials, so you can check that an image matches the
-code. The commands in the table use names that are planned and not yet published. Until a release exists, install
-from source.
+Every release is versioned, with a [changelog](../CHANGELOG.md). Docker images are built by GitHub Actions from the
+tagged source, for amd64 and arm64, with signed build provenance and a software bill of materials. The Python package
+is published from GitHub Actions with trusted publishing, so no upload token exists anywhere.
 
 If you would rather not host it yourself, a hosted service is planned. It runs the same engine and adds CMS
 connectors (WordPress, Ghost, Webflow), an articles API and webhooks. Those are not part of this repository.
+
+## The Python package
+
+Requirements: Python 3.12 or newer, PostgreSQL 16 or newer, and a Directus.
+
+```bash
+pipx install newspilot
+```
+
+Set up the database roles ([database.md](database.md)) and these variables, then run the quickstart:
+
+```bash
+export NEWSPILOT_MIGRATION_DATABASE_URL=postgresql://newspilot_owner:<owner password>@localhost:5432/newspilot
+export NEWSPILOT_DATABASE_URL=postgresql://newspilot_app:<app password>@localhost:5432/newspilot
+export NEWSPILOT_MASTER_KEY=$(newspilot secret new-master-key)   # store this safely; it decrypts your keys
+```
+
+```bash
+newspilot quickstart
+```
+
+The quickstart brings the database up to date, then creates the site, its first admin, NewsPilot AI's layout in
+Directus and NewsPilot AI's own Directus user. Then run the worker and the web process, each as a long-running
+service (see [Running it day to day](#running-it-day-to-day)).
 
 ## From source
 
@@ -38,7 +60,8 @@ newspilot --help
 ```
 
 Then set up the database (two roles: one that owns the tables, one the engine connects as). See
-[database.md](database.md) for the commands.
+[database.md](database.md) for the commands. `newspilot quickstart` does the site setup below in one step; these are
+the separate commands, for scripts and for finer control.
 
 ```bash
 export NEWSPILOT_MIGRATION_DATABASE_URL=postgresql://newspilot_owner:<owner password>@localhost:5432/newspilot
@@ -86,7 +109,7 @@ variables. [`slack.md`](slack.md) has the steps:
 newspilot serve                   # Slack button clicks, on port 8000
 ```
 
-To publish, connect the site's Directus. [`directus.md`](directus.md) has the steps:
+To publish, connect the site's Directus (the quickstart does this). [`directus.md`](directus.md) has the steps:
 
 ```bash
 newspilot setting set my-site directus.url https://cms.example.com
@@ -97,7 +120,7 @@ newspilot directus setup my-site --apply   # adds the layout and a demo author; 
 ```
 
 ```bash
-newspilot secret set my-site directus.token
+newspilot directus user my-site            # NewsPilot AI's own Directus user, with only the access it needs
 ```
 
 The same web process serves the site's website once it has a domain ([`website.md`](website.md)):
@@ -125,7 +148,8 @@ It listens on `127.0.0.1:5432` only. It is for development, not production.
 
 ## Updating
 
-From source: `git pull`, then `pip install -e .` and `newspilot db upgrade`. Migrations run in place and keep
+With the package: `pipx upgrade newspilot`, then `newspilot db upgrade`. From source: `git pull`, then
+`pip install -e .` and `newspilot db upgrade`. Migrations run in place and keep
 your data. Read the release notes before upgrading across a version that lists breaking changes.
 
 ## Getting help

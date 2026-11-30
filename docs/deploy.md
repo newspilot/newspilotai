@@ -1,5 +1,7 @@
 # Deploying NewsPilot AI
 
+To try it on your own computer first, see [local.md](local.md).
+
 One Docker image runs every part of the engine. One Docker Compose file puts it together with what an installation
 needs:
 
@@ -11,6 +13,7 @@ needs:
 | `web` | The website, the admin panel (`/admin`) and Slack button clicks (`newspilot serve`) | 8000 |
 | `directus` | The CMS | 8055 |
 | `caddy` | Optional (`--profile proxy`): HTTPS for both, with automatic certificates | 80, 443 |
+| `mailpit` | Optional (`--profile mail`): a test mail server for the newsletter, on your own computer only ([local.md](local.md)) | 8025 |
 
 Put both ports behind HTTPS, either with a reverse proxy of your own or your host's (Coolify does this for you).
 The web process trusts the proxy's `X-Forwarded-Proto` header, so sign-in cookies are marked Secure over HTTPS.
@@ -35,34 +38,24 @@ The web process trusts the proxy's `X-Forwarded-Proto` header, so sign-in cookie
    docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d
    ```
 
-3. **Create your site and its first admin.** The password is asked for, and never typed on the command line:
+3. **Point the domains at the server** and put both ports behind HTTPS (the `proxy` profile does this with Caddy,
+   the [DigitalOcean section](#digitalocean) shows how). To set up before DNS is ready, use Directus's private
+   address `http://directus:8055` with `NEWSPILOT_ALLOW_PRIVATE_CMS=1` instead.
+
+4. **Set up your site.** The quickstart creates the site and your admin account, adds NewsPilot AI's layout to
+   Directus, and creates NewsPilot AI's own Directus user with only the access it needs. Passwords are asked for,
+   never typed on the command line, and the Directus admin's sign-in is used once and not stored. Give it your
+   website's domain and Directus's public `https://` address:
 
    ```bash
-   docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env exec web newspilot tenant create my-site "My Site"
+   docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env exec web newspilot quickstart
    ```
 
-   ```bash
-   docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env exec web newspilot tenant domain my-site news.example.com
-   ```
-
-   ```bash
-   docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env exec web newspilot user add my-site you@example.com "Your Name"
-   ```
-
-4. **Prepare Directus.** Sign in to Directus (port 8055) with the admin from `.env`. Then:
-
-   - Add NewsPilot AI's layout. This asks for an admin token, which is used once and not stored:
-
-     ```bash
-     docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env exec web newspilot directus setup my-site --apply
-     ```
-
-   - Create a Directus user for NewsPilot AI only, and give it a static token. Editors keep their own accounts:
-     that is how a person's approval is told apart from the engine's ([`directus.md`](directus.md)).
+   Editors keep their own Directus accounts: that is how a person's approval is told apart from the engine's
+   ([`directus.md`](directus.md)).
 
 5. **Finish in the admin panel.** Open `https://news.example.com/admin` and sign in. The setup wizard asks for:
-   - the site's details and what it is about;
-   - the Directus address and token;
+   - what the site is about;
    - the logo, colours and font;
    - the categories.
 

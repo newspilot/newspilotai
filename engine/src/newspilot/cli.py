@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Command-line administration.
 
+  newspilot quickstart                          set up a site in one step: the site, its first admin, Directus,
+                                                NewsPilot AI's own Directus user, and AI keys (asks as it goes)
   newspilot db upgrade                          run migrations (as NEWSPILOT_MIGRATION_DATABASE_URL)
   newspilot tenant create SLUG "Name"           add a publication
   newspilot tenant list                         list active publications
@@ -37,6 +39,8 @@
   newspilot slack test SLUG                     check the site's Slack setup by posting a short message
   newspilot directus setup SLUG [--apply]       add the publishing layout and a demo author (asks for an admin token)
   newspilot directus sync SLUG                  read categories and authors from Directus now
+  newspilot directus user SLUG                  create NewsPilot AI's own Directus user (only the access it needs) and
+                                                store its token; asks for a Directus admin's email and password once
   newspilot author list SLUG                    the site's authors (from Directus), with the default marked
   newspilot author default SLUG AUTHOR          the byline for categories without their own author
   newspilot category author SLUG CAT AUTHOR|none   who writes for a category (several may share one author)
@@ -55,6 +59,7 @@ import textwrap
 import uuid
 
 from newspilot import (
+    __version__,
     categories,
     config,
     leads,
@@ -103,7 +108,20 @@ def main(argv: list[str] | None = None) -> int:
     if argv[:1] == ["newspilot"]:  # some hosts pass "newspilot serve" as arguments to the image's entry point
         argv = argv[1:]
     parser = argparse.ArgumentParser(prog="newspilot", description="NewsPilot AI administration")
+    parser.add_argument("--version", action="version", version=f"newspilot {__version__}")
     sub = parser.add_subparsers(dest="group", required=True)
+
+    quick = sub.add_parser("quickstart", help="set up a site, its first admin and Directus in one step")
+    for flag, what in (("--slug", "the site's short name (default: $NEWSPILOT_SITE or my-site)"),
+                       ("--name", "the site's name"), ("--language", "language code, for example en"),
+                       ("--timezone", "for example Asia/Kolkata (default: UTC)"),
+                       ("--domain", "the website's host name; leave out for local testing"),
+                       ("--admin-email", "the first admin's email"), ("--admin-name", "the first admin's name"),
+                       ("--directus-url", "Directus as the engine reaches it (in Compose: http://directus:8055)"),
+                       ("--directus-admin-email", "a Directus admin's email (default: $DIRECTUS_ADMIN_EMAIL)"),
+                       ):  # fmt: skip
+        quick.add_argument(flag, help=what)
+    quick.add_argument("--no-keys", action="store_true", help="do not ask for AI keys (add them in the admin panel)")
 
     db = sub.add_parser("db").add_subparsers(dest="cmd", required=True)
     db.add_parser("upgrade", help="run database migrations")
@@ -213,6 +231,9 @@ def main(argv: list[str] | None = None) -> int:
     d_setup.add_argument("slug")
     d_setup.add_argument("--apply", action="store_true", help="make the changes (without it, only list them)")
     directus_cmd.add_parser("sync", help="read categories and authors from Directus").add_argument("slug")
+    d_user = directus_cmd.add_parser("user", help="create NewsPilot AI's own Directus user and store its token")
+    d_user.add_argument("slug")
+    d_user.add_argument("--admin-email", help="a Directus admin's email (default: $DIRECTUS_ADMIN_EMAIL)")
     author_cmd = sub.add_parser("author").add_subparsers(dest="cmd", required=True)
     author_cmd.add_parser("list", help="list the site's authors").add_argument("slug")
     a_default = author_cmd.add_parser("default", help="set the default author")
@@ -239,7 +260,9 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
 
-    if args.group == "db":
+    if args.group == "quickstart":
+        _quickstart_command(args)
+    elif args.group == "db":
         migrations.upgrade()
         print("database is up to date")
     elif args.group == "tenant" and args.cmd == "create":
@@ -364,6 +387,108 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _ask(label: str, given: str | None, default: str | None = None, *, required: bool = True) -> str | None:
+    """A value from the command line, else asked (with a default), else the default."""
+    if given:
+        return given.strip()
+    if sys.stdin.isatty():
+        hint = f" [{default}]" if default else (" (optional)" if not required else "")
+        value = input(f"{label}{hint}: ").strip() or (default or "")
+    else:
+        value = default or ""
+    if required and not value:
+        raise SystemExit(f"{label}: a value is needed (give it as an option when not running interactively)")
+    return value or None
+
+
+def _ask_secret(label: str, *, env: str | None = None, required: bool = True, confirm: bool = False) -> str | None:
+    if env and os.environ.get(env):
+        return os.environ[env]
+    if not sys.stdin.isatty():
+        if required:
+            raise SystemExit(f"{label}: run this in a terminal to type it" + (f", or set {env}" if env else ""))
+        return None
+    value = getpass.getpass(f"{label} (input hidden{'' if required else ', Enter to skip'}): ").strip()
+    if confirm and value and getpass.getpass("Again, to check: ").strip() != value:
+        raise SystemExit("the two did not match; nothing was changed")
+    if required and not value:
+        raise SystemExit(f"{label}: a value is needed")
+    return value or None
+
+
+def _quickstart_command(args) -> None:
+    import secrets as pysecrets
+    import zoneinfo
+
+    import sqlalchemy.exc
+
+    from newspilot import directus, quickstart
+    from newspilot.admin import auth
+    from newspilot.secret_store import SecretValue
+
+    if os.environ.get("NEWSPILOT_MIGRATION_DATABASE_URL"):
+        migrations.upgrade()
+    sessions = _sessions()
+    print("NewsPilot AI quickstart. Press Enter to accept a [default].\n")
+    slug = _ask("Site short name (letters, digits, dashes)", args.slug, os.environ.get("NEWSPILOT_SITE") or "my-site")
+    name = _ask("Site name", args.name, "My Site")
+    language = _ask("Language code", args.language, "en")
+    timezone = _ask("Time zone", args.timezone, os.environ.get("TZ") or "UTC")
+    try:
+        zoneinfo.ZoneInfo(timezone)
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError) as e:
+        raise SystemExit(f"{timezone!r} is not a time zone; use a name such as Asia/Kolkata") from e
+    domain = _ask("Website domain, for example news.example.com (leave empty to test locally)", args.domain,
+                  required=False)  # fmt: skip
+    if domain and ("/" in domain or ":" in domain):
+        raise SystemExit("give the host name only, for example news.example.com")
+    email = _ask("Your email (to sign in to the admin panel)", args.admin_email)
+    admin_name = _ask("Your name", args.admin_name, email.split("@")[0].replace(".", " ").title())
+    password = None
+    generated = False
+    if not quickstart.admin_exists(sessions, slug, email):
+        typed = _ask_secret(f"Choose an admin password (at least {auth.MIN_PASSWORD} characters)", required=False,
+                            confirm=True)  # fmt: skip
+        if typed is None:
+            typed, generated = pysecrets.token_urlsafe(15), True
+        password = SecretValue(typed)
+    private = os.environ.get(directus.ALLOW_PRIVATE_ENV) == "1"
+    directus_url = _ask("Directus address, as the engine reaches it", args.directus_url,
+                        "http://directus:8055" if private else None)  # fmt: skip
+    directus_email = _ask("A Directus admin's email", args.directus_admin_email, os.environ.get("DIRECTUS_ADMIN_EMAIL"))
+    directus_password = SecretValue(_ask_secret("That Directus admin's password", env="DIRECTUS_ADMIN_PASSWORD"))
+    keys: dict[str, SecretValue | None] = {"openrouter": None, "exa": None}
+    if not args.no_keys:
+        for provider, purpose in (("openrouter", "OpenRouter key (runs every AI step)"),
+                                  ("exa", "Exa key (finds other coverage for research)")):  # fmt: skip
+            if os.environ.get(f"NEWSPILOT_{provider.upper()}_API_KEY"):
+                print(f"{purpose}: the installation's key is used.")
+                continue
+            value = _ask_secret(purpose, required=False)
+            keys[provider] = SecretValue(value) if value else None
+    answers = quickstart.Answers(
+        slug=slug, name=name, language=language, timezone=timezone, domain=domain, admin_email=email,
+        admin_name=admin_name, admin_password=password, directus_url=directus_url, directus_email=directus_email,
+        directus_password=directus_password, openrouter_key=keys["openrouter"], exa_key=keys["exa"],
+    )  # fmt: skip
+    print()
+    try:
+        quickstart.run(sessions, answers, actor=_actor(), store=SecretStore(LocalKeyProvider.from_env()))
+    except (directus.DirectusError, auth.AuthError, settings.InvalidSettingError, ValueError) as e:
+        raise SystemExit(f"stopped: {e}") from e
+    except sqlalchemy.exc.IntegrityError as e:
+        raise SystemExit("stopped: that domain is used by another site, or the short name is not valid") from e
+    where = f"https://{domain}" if domain else f"http://localhost:{os.environ.get('WEB_PORT', '8000')}"
+    print(f"\nDone. Next:\n  1. Open {where}/admin and sign in as {email}"
+          + (f" with this password, shown only now: {password.reveal()}" if generated else "")
+          + ".\n     The setup wizard asks what the site covers, its look and its categories."
+          + "\n  2. In Directus, rename the demo author to a real person (author)."
+          + "\n  3. Add feeds under Feeds & outlets. The worker finds story ideas on its next pass."
+          + ("" if domain or os.environ.get("NEWSPILOT_SITE") == slug else
+             f"\n  For local testing, set NEWSPILOT_SITE={slug} (in deploy/compose/.env) so the website and admin "
+             "panel show this site on any address."))  # fmt: skip
+
+
 def _user_command(args) -> None:
     from sqlalchemy import select
 
@@ -416,6 +541,21 @@ def _publishing_command(args) -> None:
                 print("the layout is complete; nothing to add")
             elif not args.apply:
                 print("run again with --apply to make these changes")
+        elif args.group == "directus" and args.cmd == "user":
+            from newspilot import quickstart
+
+            with tenant_session(sessions, ctx) as s:
+                url = settings.get(s, directus.URL_SETTING)
+            if not url:
+                raise SystemExit(f"set {directus.URL_SETTING} first")
+            email = _ask("A Directus admin's email", args.admin_email, os.environ.get("DIRECTUS_ADMIN_EMAIL"))
+            password = SecretValue(_ask_secret("That Directus admin's password", env="DIRECTUS_ADMIN_PASSWORD"))
+            admin = directus.DirectusClient(url, directus.login(url, email, password))
+            token = directus.engine_user(admin, quickstart.engine_email(args.slug))
+            with tenant_session(sessions, ctx) as s:
+                SecretStore(LocalKeyProvider.from_env()).put(s, directus.ACCESS_KEY_NAME, token.reveal())
+            print(f"NewsPilot AI's Directus user is {quickstart.engine_email(args.slug)}, with only the access it "
+                  "needs; its new token is stored encrypted (an earlier token no longer works)")  # fmt: skip
         elif args.group == "directus":
             with tenant_session(sessions, ctx) as s:
                 cfg = directus.config(s)

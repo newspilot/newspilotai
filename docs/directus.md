@@ -28,6 +28,11 @@ On every pass, the worker also picks up what editors did in Directus:
 
 ## Setting it up
 
+**The quick way:** `newspilot quickstart` does steps 1 to 3 below in one go ([local.md](local.md),
+[deploy.md](deploy.md)). It asks for a Directus admin's email and password once, and never stores them.
+
+The same, step by step:
+
 1. **Tell the engine where Directus is:**
 
    ```bash
@@ -51,17 +56,30 @@ On every pass, the worker also picks up what editors did in Directus:
    it is off, because updates to live articles are sent as versions. It never deletes anything, so it is safe to
    run on a Directus that is already in use.
 
-3. **Create a user for NewsPilot AI.** In Directus, add a user (for example "NewsPilot AI"), with a role that can
-   read and update `Articles`, create them, and read `Categories` and `author`. For follow-up stories in human
-   mode, also let it create, read and update **Versions** (`directus_versions`). Generate a static token for that
-   user and store it:
+3. **Create NewsPilot AI's own Directus user.** This command creates a role, a policy and a user named "NewsPilot
+   AI", with only the access the engine needs, and stores the user's new token, encrypted. It asks for a Directus
+   admin's email and password once, and never stores them:
 
    ```bash
-   newspilot secret set my-site directus.token
+   newspilot directus user my-site
    ```
 
-   Use a separate user, never an editor's own account. The engine tells its own changes apart from a person's by
-   the account that made them.
+   The access it gets, and nothing else (it can never delete, change the layout, or see users and roles):
+
+   | Collection | Allowed |
+   |---|---|
+   | Articles | create, read, update |
+   | Categories | create (the admin panel adds categories), read |
+   | author, legal_page | read |
+   | Files | create (licensed images, the logo), read |
+   | Versions | create, read, update (updates to live articles, for an editor to promote) |
+
+   Running it again keeps the user and replaces its token, so the old token stops working. To do this by hand
+   instead, give a user exactly that access, generate a static token for it, and store it with
+   `newspilot secret set my-site directus.token`.
+
+   Never use an editor's own account. The engine tells its own changes apart from a person's by the account that
+   made them.
 
 4. **Rename the demo author.** In Directus, open **author** and change "Demo Author" to a real person, with their
    real role and bio. Until then, the engine still publishes, but it warns on each article. Add more authors the

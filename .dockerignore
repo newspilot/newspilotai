@@ -2,6 +2,8 @@
 *
 !engine/pyproject.toml
 !engine/README.md
+!engine/LICENSE
+!engine/NOTICE
 !engine/src/
 **/__pycache__
 **/*.pyc

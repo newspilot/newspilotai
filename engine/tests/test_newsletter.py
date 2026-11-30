@@ -238,6 +238,21 @@ def test_email_goes_only_to_public_servers_unless_allowed(monkeypatch):
     newsletter.SmtpMailer(resolver=lambda h, p: ["10.0.0.5"])._check(cfg)
 
 
+def test_unencrypted_email_needs_the_operators_permission(monkeypatch):
+    cfg = newsletter.SmtpConfig("mailpit", 1025, "plain", None, None, "a@example.org", "Site")
+    monkeypatch.delenv(newsletter.ALLOW_PRIVATE_ENV, raising=False)
+    mailer = newsletter.SmtpMailer(resolver=lambda h, p: ["10.0.0.5"])
+    with pytest.raises(newsletter.NewsletterError, match="only for a local test server"), mailer.connect(cfg):
+        pass
+
+
+def test_every_security_choice_can_be_saved():
+    from newspilot import settings_registry
+
+    d = settings_registry.REGISTRY["smtp.security"]
+    assert [d.coerce(value) for value, _ in d.choices] == [value for value, _ in d.choices]
+
+
 def test_headers_cannot_be_injected():
     cfg = newsletter.SmtpConfig("smtp.example.net", 587, "starttls", None, None, "a@example.org", "Site")
     msg = newsletter.message(cfg, "r@example.com", "Hello\r\nBcc: everyone@example.com", "text")

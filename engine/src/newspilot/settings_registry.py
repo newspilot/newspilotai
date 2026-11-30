@@ -617,7 +617,7 @@ _DEFS += [
         group="newsletter",
         level="advanced",
         label="SMTP port",
-        help="Leave empty for the usual port: 587 with STARTTLS, 465 with SSL.",
+        help="Leave empty for the usual port: 587 with STARTTLS, 465 with SSL, 1025 with no encryption (Mailpit).",
     ),
     SettingDef(
         key="smtp.security",
@@ -627,8 +627,13 @@ _DEFS += [
         level="advanced",
         label="SMTP security",
         help="How the connection is encrypted. Your provider's setup page says which; STARTTLS on port 587 is the "
-        "most common. Email is never sent unencrypted.",
-        choices=(("starttls", "STARTTLS (port 587)"), ("ssl", "SSL/TLS (port 465)")),
+        'most common. "No encryption" is only for a test mail server on your own machine (such as Mailpit), and works '
+        "only when the operator sets NEWSPILOT_ALLOW_PRIVATE_SMTP=1.",
+        choices=(
+            ("starttls", "STARTTLS (port 587)"),
+            ("ssl", "SSL/TLS (port 465)"),
+            ("plain", "No encryption: a local test server only"),
+        ),
     ),
     SettingDef(
         key="smtp.username",

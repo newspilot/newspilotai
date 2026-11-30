@@ -83,3 +83,18 @@ def test_settings_are_documented():
     doc = (ROOT / "docs" / "settings.md").read_text()
     missing = [k for k in r.REGISTRY if f"`{k}`" not in doc]
     assert not missing, f"add these to docs/settings.md: {missing}"
+
+
+def test_the_version_is_the_same_everywhere():
+    import tomllib
+
+    import newspilot
+
+    project = tomllib.loads((ROOT / "engine" / "pyproject.toml").read_text())["project"]
+    assert project["version"] == newspilot.__version__
+    assert f"## {project['version']}" in (ROOT / "CHANGELOG.md").read_text()
+
+
+def test_the_package_carries_the_licence():
+    for name in ("LICENSE", "NOTICE"):
+        assert (ROOT / "engine" / name).read_bytes() == (ROOT / name).read_bytes(), f"engine/{name} is out of date"

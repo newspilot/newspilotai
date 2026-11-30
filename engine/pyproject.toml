@@ -1,14 +1,30 @@
 [build-system]
-requires = ["hatchling>=1.25"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
 name = "newspilot"
-version = "0.0.1"
+version = "0.1.0"
 description = "NewsPilot AI engine: human-approved, source-cited news automation"
 readme = "README.md"
 license = "AGPL-3.0-only"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.12"
+authors = [{ name = "NewsPilotAI" }]
+keywords = ["news", "newsroom", "journalism", "publishing", "automation", "directus", "fact-checking"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet :: WWW/HTTP :: Dynamic Content :: News/Diary",
+    "Topic :: Text Processing :: General",
+]
 dependencies = [
     "sqlalchemy>=2.0,<3",
     "alembic>=1.13,<2",
@@ -23,6 +39,13 @@ dependencies = [
     "tzdata>=2024.1",
 ]
 
+[project.urls]
+Homepage = "https://github.com/newspilot/newspilotai"
+Documentation = "https://github.com/newspilot/newspilotai/tree/main/docs"
+Changelog = "https://github.com/newspilot/newspilotai/blob/main/CHANGELOG.md"
+Issues = "https://github.com/newspilot/newspilotai/issues"
+Source = "https://github.com/newspilot/newspilotai"
+
 [project.scripts]
 newspilot = "newspilot.cli:main"
 
@@ -31,6 +54,11 @@ dev = ["pytest>=8,<9", "ruff>=0.7,<1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/newspilot"]
+# Metadata 2.4 (licence expressions) is what PyPI and twine accept everywhere; newer hatchling would write 2.5.
+core-metadata-version = "2.4"
+
+[tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
