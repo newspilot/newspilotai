@@ -1,0 +1,13 @@
+# Heroku (container stack). The "Deploy to Heroku" button uses app.json. Directus runs as its own Heroku app:
+# see deploy/heroku/directus and docs/deploy.md.
+build:
+  docker:
+    web: Dockerfile
+    worker: Dockerfile
+release:
+  image: web
+  command:
+    - newspilot db upgrade
+run:
+  web: newspilot serve
+  worker: newspilot worker run

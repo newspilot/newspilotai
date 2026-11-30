@@ -1,0 +1,28 @@
+#cloud-config
+# NewsPilot AI on a DigitalOcean Droplet (or any Ubuntu 24.04 server): paste this as "User data" when you create it.
+# First edit the three lines below. Both domains must point at the Droplet's address (DNS A records) before it starts,
+# so HTTPS certificates can be issued. Everything else (passwords, keys) is generated on the server, never here.
+#
+# After about five minutes, the site is at https://SITE_DOMAIN and Directus at https://CMS_DOMAIN.
+# The generated Directus admin password is in /opt/newspilotai/deploy/compose/.env (readable only by root).
+# Then follow docs/deploy.md from step 3.
+
+write_files:
+  - path: /root/newspilot-settings
+    permissions: "0600"
+    content: |
+      SITE_DOMAIN=news.example.com
+      CMS_DOMAIN=cms.example.com
+      DIRECTUS_ADMIN_EMAIL=you@example.com
+
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - git
+  - openssl
+
+runcmd:
+  - systemctl enable --now docker
+  - git clone --depth 1 https://github.com/newspilot/newspilotai.git /opt/newspilotai
+  - bash /opt/newspilotai/deploy/digitalocean/first-boot.sh /root/newspilot-settings

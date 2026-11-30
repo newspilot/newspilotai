@@ -21,7 +21,13 @@ from newspilot.website import sanitize
 
 CACHE_SECONDS = 60
 INDEX_CACHE_SECONDS = 300
-PUBLISHED = {"filter[status][_eq]": "published", "filter[published_at][_lte]": "$NOW"}
+# Published, and either with no publication time (published straight in Directus) or one that has passed (so a
+# scheduled article stays hidden until its time).
+PUBLISHED = {
+    "filter[status][_eq]": "published",
+    "filter[_or][0][published_at][_null]": "true",
+    "filter[_or][1][published_at][_lte]": "$NOW",
+}
 SUMMARY_FIELDS = (
     "id,title,slug,short_description,featured_image,featured_image_alt,published_at,content_updated,tags,noindex,"
     "category.name,category.slug,author.name,author.slug,redirect_to"

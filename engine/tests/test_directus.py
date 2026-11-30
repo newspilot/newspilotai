@@ -223,6 +223,7 @@ def test_a_draft_goes_to_directus_and_the_editor_publishing_it_is_the_approval(s
     assert second.approved_in_cms == 1 and art.status == "published" and art.disclosure == "human_reviewed"
     assert [(a.decision, a.approver) for a in approvals] == [("approved", f"user:directus:{EDITOR}")]
     assert site.cms.article()["ai_disclosure"] == "human_reviewed"
+    assert site.cms.article()["published_at"]  # filled in: editors rarely set it, and the website needs it
     assert _run(sessions, site).approved_in_cms == 0  # our own update is not a new decision
 
 

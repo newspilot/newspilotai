@@ -70,7 +70,7 @@ PER_PASS = 10
 TIMEOUT_SECONDS = 20
 MAX_ASSET_BYTES = 15 * 1024 * 1024
 WATCHED = ("in_review", "approved", "published", "unpublished")
-READ_FIELDS = "id,status,title,short_description,content,user_updated,review_checklist,date_updated"
+READ_FIELDS = "id,status,title,short_description,content,user_updated,review_checklist,date_updated,published_at"
 
 
 class DirectusError(RuntimeError):
@@ -656,7 +656,10 @@ def _changed_in_cms(sessions, ctx, client, account: str, article_id, item, out: 
         else:
             out.approved_in_cms += 1
         try:  # what readers are told; the approval is already saved
-            client.update(ARTICLES, str(item["id"]), {"ai_disclosure": disclosure})
+            update_fields: dict[str, Any] = {"ai_disclosure": disclosure}
+            if not item.get("published_at"):  # editors rarely fill it in; the website and feeds need it
+                update_fields["published_at"] = _now_iso()
+            client.update(ARTICLES, str(item["id"]), update_fields)
         except (DirectusError, httpx.HTTPError) as e:
             out.errors.append(f"directus: could not set ai_disclosure on {item['id']}: {e}")
         return

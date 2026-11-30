@@ -29,8 +29,9 @@ article, and healthy search indexing with no manual actions.
 - **Python package** on PyPI (`pipx install newspilot`, `uv tool install newspilot`), published from GitHub
   Actions with trusted publishing (no stored tokens)
 - **Docker image** on GitHub Container Registry, multi-architecture, with signed build provenance and an SBOM
-- **Docker Compose** bundle: engine and PostgreSQL in one command
-- **One-click templates:** Coolify first, then Railway, Render and DigitalOcean
+  (Dockerfile and publishing workflow done; published on the first version tag)
+- **Docker Compose** bundle: engine, PostgreSQL and Directus in one command (done)
+- **One-click templates:** Coolify first (template done), then Railway, Render and DigitalOcean
 - **Dev container** for GitHub Codespaces
 - Versioned releases with a changelog; documentation; published evaluation results; the CLA process opened to
   outside contributors

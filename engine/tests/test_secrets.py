@@ -132,3 +132,21 @@ def test_master_key_format(monkeypatch):
     monkeypatch.setenv("NEWSPILOT_MASTER_KEY", "dG9vLXNob3J0")  # base64 of "too-short"
     with pytest.raises(Exception, match="32 bytes"):
         LocalKeyProvider.from_env()
+
+
+def test_master_keys_can_be_written_three_ways():
+    import base64
+    import secrets as _secrets
+
+    from newspilot.config import ConfigError
+    from newspilot.secret_store import parse_master_key
+
+    key = _secrets.token_bytes(32)
+    assert (
+        parse_master_key(base64.urlsafe_b64encode(key).decode().rstrip("=")) == key
+    )  # newspilot secret new-master-key
+    assert parse_master_key(base64.b64encode(key).decode()) == key  # openssl rand -base64 32
+    assert parse_master_key(key.hex()) == key  # openssl rand -hex 32
+    for bad in ("short", "x" * 43 + "!", base64.b64encode(b"sixteen bytes!!!").decode()):
+        with pytest.raises(ConfigError):
+            parse_master_key(bad)

@@ -1,0 +1,4 @@
+# Directus as its own Heroku app. Deploy from this folder (docs/deploy.md has the commands).
+build:
+  docker:
+    web: Dockerfile

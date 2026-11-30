@@ -8,7 +8,10 @@ from alembic.config import Config
 
 
 def alembic_config(database_url: str | None = None, app_role: str | None = None) -> Config:
+    from newspilot import config
+
     cfg = Config()
+    cfg.attributes["single_user"] = config.single_user()
     cfg.set_main_option("script_location", "newspilot:migrations")
     if database_url:
         cfg.attributes["database_url"] = database_url
@@ -18,4 +21,13 @@ def alembic_config(database_url: str | None = None, app_role: str | None = None)
 
 
 def upgrade(database_url: str | None = None, app_role: str | None = None, revision: str = "head") -> None:
+    from newspilot import config
+
+    if config.single_user() and database_url is None:
+        from newspilot.db.engine import make_engine
+
+        engine = make_engine(config.migration_database_url())
+        with engine.connect() as c:
+            config.check_single_user(c)
+        engine.dispose()
     command.upgrade(alembic_config(database_url, app_role), revision)

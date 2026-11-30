@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import os
 import sys
 import textwrap
 import uuid
@@ -71,7 +72,11 @@ from newspilot.tenancy import TenantContext, active_tenant_ids, create_tenant, t
 
 
 def _sessions():
-    return make_session_factory(make_engine(config.database_url()))
+    engine = make_engine(config.database_url())
+    if config.single_user():
+        with engine.connect() as c:
+            config.check_single_user(c)
+    return make_session_factory(engine)
 
 
 def _actor() -> str:
@@ -94,6 +99,9 @@ def _read_secret(name: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["newspilot"]:  # some hosts pass "newspilot serve" as arguments to the image's entry point
+        argv = argv[1:]
     parser = argparse.ArgumentParser(prog="newspilot", description="NewsPilot AI administration")
     sub = parser.add_subparsers(dest="group", required=True)
 
@@ -198,7 +206,8 @@ def main(argv: list[str] | None = None) -> int:
 
     serve = sub.add_parser("serve", help="run the web process (Slack button clicks)")
     serve.add_argument("--host", default="0.0.0.0", help="address to listen on (default 0.0.0.0)")  # noqa: S104
-    serve.add_argument("--port", type=int, default=8000, help="port (default 8000)")
+    serve.add_argument("--port", type=int, default=int(os.environ.get("PORT") or 8000),
+                       help="port (default: $PORT if set, else 8000)")  # fmt: skip
     directus_cmd = sub.add_parser("directus").add_subparsers(dest="cmd", required=True)
     d_setup = directus_cmd.add_parser("setup", help="add the publishing layout to the site's Directus")
     d_setup.add_argument("slug")

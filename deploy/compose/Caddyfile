@@ -1,0 +1,11 @@
+# HTTPS in front of the website and admin panel (SITE_DOMAIN) and Directus (CMS_DOMAIN). Caddy gets and renews the
+# certificates itself. Used with `docker compose --profile proxy`.
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:8000
+}
+
+{$CMS_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy directus:8055
+}

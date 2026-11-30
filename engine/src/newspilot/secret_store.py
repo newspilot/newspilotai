@@ -92,11 +92,7 @@ class LocalKeyProvider:
         raw = os.environ.get("NEWSPILOT_MASTER_KEY", "").strip()
         if not raw:
             raise ConfigError("NEWSPILOT_MASTER_KEY is not set (create one with `newspilot secret new-master-key`)")
-        try:
-            key = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
-        except ValueError as e:
-            raise ConfigError("NEWSPILOT_MASTER_KEY is not valid base64") from e
-        return cls(key, os.environ.get("NEWSPILOT_MASTER_KEY_ID", "").strip() or "local-1")
+        return cls(parse_master_key(raw), os.environ.get("NEWSPILOT_MASTER_KEY_ID", "").strip() or "local-1")
 
     @property
     def key_id(self) -> str:
@@ -113,6 +109,26 @@ class LocalKeyProvider:
             return self._aead.decrypt(wrapped[:NONCE_BYTES], wrapped[NONCE_BYTES:], aad)
         except InvalidTag as e:
             raise SecretError("could not unwrap the tenant data key (wrong master key or tampered data)") from e
+
+
+def parse_master_key(raw: str) -> bytes:
+    """32 bytes from a master key written as URL-safe base64 (what `newspilot secret new-master-key` prints),
+    standard base64 (`openssl rand -base64 32`) or 64 hex characters (`openssl rand -hex 32`)."""
+    raw = raw.strip()
+    if len(raw) == 2 * KEY_BYTES and all(c in "0123456789abcdefABCDEF" for c in raw):
+        return bytes.fromhex(raw)
+    text = raw.replace("+", "-").replace("/", "_").rstrip("=")
+    if not text or any(not (c.isalnum() or c in "-_") for c in text):
+        raise ConfigError(
+            "NEWSPILOT_MASTER_KEY must be base64 or hex (create one with `newspilot secret new-master-key`)"
+        )
+    try:
+        key = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    except ValueError as e:
+        raise ConfigError("NEWSPILOT_MASTER_KEY is not valid base64") from e
+    if len(key) != KEY_BYTES:
+        raise ConfigError("the master key must be exactly 32 bytes")
+    return key
 
 
 def new_master_key() -> str:

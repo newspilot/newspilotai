@@ -67,8 +67,8 @@ class FakeCMS:
         rows = list(self.articles)
         if f.get("filter[status][_eq]"):
             rows = [r for r in rows if r["status"] == "published"]
-        if f.get("filter[published_at][_lte]") == "$NOW":
-            rows = [r for r in rows if r["published_at"] and r["published_at"] <= NOW.isoformat()]
+        if f.get("filter[_or][1][published_at][_lte]") == "$NOW" and f.get("filter[_or][0][published_at][_null]"):
+            rows = [r for r in rows if not r["published_at"] or r["published_at"] <= NOW.isoformat()]
         if "filter[redirect_to][_null]" in f:
             rows = [r for r in rows if not r.get("redirect_to")]
         if "filter[category][slug][_eq]" in f:
@@ -81,7 +81,7 @@ class FakeCMS:
             rows = [r for r in rows if f["filter[content][_contains]"] in (r.get("content") or "")]
         if search:
             rows = [r for r in rows if search.lower() in (r["title"] + r["content"]).lower()]
-        rows.sort(key=lambda r: r["published_at"], reverse=True)
+        rows.sort(key=lambda r: r["published_at"] or "", reverse=True)
         return rows[offset:] if limit == -1 else rows[offset : offset + limit]
 
     def asset(self, file_id, width=None):
@@ -97,6 +97,7 @@ ARTICLES = [
     story(6, redirect_to={"slug": "story-1", "category": CITY}, title="Merged story"),
     story(7, published_at=ago(days=5), title="Older story", category={"name": "Sport", "slug": "sport"}),
     story(8, title="Breakout </script><script>alert(1)</script>"),
+    story(9, published_at=None, title="Published straight in Directus"),
 ]
 
 
@@ -159,6 +160,7 @@ def test_article_html_is_made_safe():
 def test_only_published_articles_reach_readers(web):
     home = web("/").text
     assert "Story 1" in home and "Secret draft" not in home and "Scheduled story" not in home
+    assert "Published straight in Directus" in home  # no publication time: still shown
     assert web("/city/story-3").status_code == 404 and web("/city/story-4").status_code == 404
 
 

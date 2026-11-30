@@ -25,7 +25,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from newspilot import audit, categories, directus, leads, publish_mode, settings, slack, sources
+from newspilot import audit, categories, config, directus, leads, publish_mode, settings, slack, sources
 from newspilot.admin import auth
 from newspilot.db.models import (
     Article,
@@ -302,6 +302,11 @@ def create_routes(sessions: sessionmaker[Session], *, store=None, slack_factory=
                 problems.append("Directus is not connected, so nothing can be published (Connections).")
             if not tenant.domain:
                 problems.append("The website has no domain yet (Connections).")
+            if config.single_user():
+                problems.append(
+                    "The engine uses one database user (NEWSPILOT_SINGLE_DB_USER). Sites are still kept apart, but "
+                    "a second, limited user adds a safety layer: see docs/deploy.md."
+                )
             if s.scalar(select(func.count()).select_from(Author).where(Author.is_demo.is_(True), Author.active)):
                 problems.append("Articles are signed by the demo author. Rename it in Directus to a real person.")
             for name, label, _ in KEY_PROVIDERS:

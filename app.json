@@ -1,0 +1,25 @@
+{
+  "name": "NewsPilot AI",
+  "description": "Human-approved, source-cited news automation: the worker, the website and the admin panel.",
+  "repository": "https://github.com/newspilot/newspilotai",
+  "keywords": ["news", "publishing", "ai", "directus"],
+  "stack": "container",
+  "formation": {
+    "web": { "quantity": 1, "size": "basic" },
+    "worker": { "quantity": 1, "size": "basic" }
+  },
+  "addons": [{ "plan": "heroku-postgresql:essential-0" }],
+  "env": {
+    "NEWSPILOT_MASTER_KEY": {
+      "description": "Encrypts the keys stored for your sites. Generated for you: keep a copy somewhere safe.",
+      "generator": "secret"
+    },
+    "NEWSPILOT_SINGLE_DB_USER": {
+      "description": "Heroku Postgres gives one database user; sites are still kept apart (docs/deploy.md).",
+      "value": "1"
+    },
+    "FORWARDED_ALLOW_IPS": { "description": "Trust Heroku's router for HTTPS.", "value": "*" },
+    "NEWSPILOT_OPENROUTER_API_KEY": { "description": "Optional: the installation's OpenRouter key.", "required": false },
+    "NEWSPILOT_EXA_API_KEY": { "description": "Optional: the installation's Exa key.", "required": false }
+  }
+}
