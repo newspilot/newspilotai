@@ -13,9 +13,9 @@
 - **When:** at the chosen time in the site's time zone, daily or on the chosen weekday. Each period is sent once
   (newsletter_issues), and newsletter_deliveries lets an interrupted send carry on without sending anyone a second
   copy.
-- **Sending** goes through the site's own SMTP server, always encrypted (STARTTLS or SSL), and only to a public
-  address unless the operator sets NEWSPILOT_ALLOW_PRIVATE_SMTP=1 (for a local test mail server). Email is sent
-  outside database transactions.
+- **Sending** goes through the site's own SMTP server, encrypted (STARTTLS or SSL), and only to a public address.
+  For a test mail server on the operator's own machine (such as Mailpit), NEWSPILOT_ALLOW_PRIVATE_SMTP=1 allows a
+  private address and "no encryption". Email is sent outside database transactions.
 """
 
 from __future__ import annotations
@@ -139,7 +139,8 @@ def smtp_config(session: Session, store: SecretStore | None = None) -> SmtpConfi
     security = settings.get(session, "smtp.security") or "starttls"
     has_password = session.get(TenantSecret, (tenant_id, SMTP_KEY_NAME)) is not None
     return SmtpConfig(
-        host=host, port=settings.get(session, "smtp.port") or (465 if security == "ssl" else 587), security=security,
+        host=host, port=settings.get(session, "smtp.port") or {"ssl": 465, "plain": 1025}.get(security, 587),
+        security=security,
         username=settings.get(session, "smtp.username") or None,
         password=_store(store).get(session, SMTP_KEY_NAME) if has_password else None,
         from_address=sender, from_name=_one_line(session.get(Tenant, tenant_id).name),
@@ -170,17 +171,22 @@ class SmtpMailer:
 
     @contextlib.contextmanager
     def connect(self, cfg: SmtpConfig) -> Iterator[Send]:
+        if cfg.security == "plain" and os.environ.get(ALLOW_PRIVATE_ENV) != "1":
+            raise NewsletterError(f"email without encryption is only for a local test server: the operator must set "
+                                  f"{ALLOW_PRIVATE_ENV}=1")  # fmt: skip
         self._check(cfg)
         tls = ssl.create_default_context()
         try:
-            if cfg.security == "ssl":
-                smtp: smtplib.SMTP = smtplib.SMTP_SSL(cfg.host, cfg.port, timeout=TIMEOUT_SECONDS, context=tls)
+            if cfg.security == "plain":  # a local test server (allowed above): no encryption, no sign-in
+                smtp: smtplib.SMTP = smtplib.SMTP(cfg.host, cfg.port, timeout=TIMEOUT_SECONDS)
+            elif cfg.security == "ssl":
+                smtp = smtplib.SMTP_SSL(cfg.host, cfg.port, timeout=TIMEOUT_SECONDS, context=tls)
             else:
                 smtp = smtplib.SMTP(cfg.host, cfg.port, timeout=TIMEOUT_SECONDS)
                 smtp.ehlo()
                 smtp.starttls(context=tls)  # never sends without encryption: this raises if the server cannot
                 smtp.ehlo()
-            if cfg.username:
+            if cfg.username and cfg.security != "plain":
                 smtp.login(cfg.username, cfg.password.reveal() if cfg.password else "")
         except (OSError, smtplib.SMTPException) as e:
             raise NewsletterError(f"cannot connect to the email server {cfg.host}: {e}") from e

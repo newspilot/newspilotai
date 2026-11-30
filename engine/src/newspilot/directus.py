@@ -31,6 +31,7 @@ import ipaddress
 import logging
 import os
 import re
+import secrets
 import socket
 import unicodedata
 import uuid
@@ -56,7 +57,7 @@ from newspilot.db.models import (
     TenantSchedule,
     TenantSecret,
 )
-from newspilot.directus_schema import ARTICLES, AUTHORS, CATEGORIES, DEMO_AUTHOR, LAYOUT, REVIEW_CHECKLIST, plan
+from newspilot.directus_schema import ARTICLES, AUTHORS, CATEGORIES, DEMO_AUTHOR, LAYOUT, PAGES, REVIEW_CHECKLIST, plan
 from newspilot.fetch import is_public_address
 from newspilot.secret_store import LocalKeyProvider, SecretStore, SecretValue
 from newspilot.tenancy import TenantContext, current_context, tenant_session
@@ -264,6 +265,65 @@ def setup(
                              slug=DEMO_AUTHOR["slug"], is_default=True, is_demo=True))  # fmt: skip
                 audit.record(s, "author.demo_seeded", target_type="author", target_id=str(item["id"]))
     return done
+
+
+# ── NewsPilot AI's own Directus user ─────────────────────────────────────────────────────────────────────────
+
+ENGINE_NAME = "NewsPilot AI"
+# Exactly what the engine does in Directus, and nothing more: it never deletes, and never changes the layout.
+ENGINE_PERMISSIONS: dict[str, tuple[str, ...]] = {
+    ARTICLES: ("create", "read", "update"),
+    CATEGORIES: ("create", "read"),  # the admin panel adds categories
+    AUTHORS: ("read",),
+    PAGES: ("read",),  # the website's fixed pages
+    "directus_files": ("create", "read"),  # licensed images and the logo; the website shows published files
+    "directus_versions": ("create", "read", "update"),  # updates to live articles, for an editor to promote
+}
+
+
+def login(url: str, email: str, password: SecretValue, http: httpx.Client | None = None) -> SecretValue:
+    """Sign in as a Directus admin, for setup only. The short-lived token is used once and never stored."""
+    check_address(url)
+    client = http or httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False)
+    r = client.post(url.rstrip("/") + "/auth/login", json={"email": email, "password": password.reveal()})
+    if r.status_code >= 400:
+        raise DirectusError(r.status_code, "Directus did not accept that admin email and password")
+    return SecretValue(str(r.json()["data"]["access_token"]))
+
+
+def engine_user(client, email: str) -> SecretValue:
+    """Create (or bring up to date) the Directus user NewsPilot AI works as, with only ENGINE_PERMISSIONS, and give
+    it a new static token. Uses an admin client. Running it again keeps the user and replaces its token."""
+    found = client.request("GET", "/policies", params={"filter[name][_eq]": ENGINE_NAME, "fields": "id", "limit": 1})
+    about = "Used by the NewsPilot AI engine: it saves drafts, versions and files. Not for people."
+    policy = found[0]["id"] if found else client.request("POST", "/policies", json={
+        "name": ENGINE_NAME, "icon": "smart_toy", "admin_access": False, "app_access": False,
+        "description": about})["id"]  # fmt: skip
+    have = {(p["collection"], p["action"]) for p in client.request("GET", "/permissions", params={
+        "filter[policy][_eq]": policy, "fields": "collection,action", "limit": -1}) or []}  # fmt: skip
+    missing = [{"policy": policy, "collection": c, "action": a, "fields": ["*"]}
+               for c, actions in ENGINE_PERMISSIONS.items() for a in actions if (c, a) not in have]  # fmt: skip
+    if missing:
+        client.request("POST", "/permissions", json=missing)
+    found = client.request("GET", "/roles", params={"filter[name][_eq]": ENGINE_NAME, "fields": "id", "limit": 1})
+    if found:
+        role = found[0]["id"]
+        linked = client.request("GET", "/access", params={
+            "filter[role][_eq]": role, "filter[policy][_eq]": policy, "fields": "id", "limit": 1})  # fmt: skip
+        if not linked:
+            client.request("POST", "/access", json={"role": role, "policy": policy})
+    else:
+        role = client.request("POST", "/roles", json={"name": ENGINE_NAME, "icon": "smart_toy",
+                                                      "policies": [{"policy": policy}]})["id"]  # fmt: skip
+    token = SecretValue(secrets.token_urlsafe(32))
+    found = client.request("GET", "/users", params={"filter[email][_eq]": email, "fields": "id", "limit": 1})
+    if found:
+        client.request("PATCH", f"/users/{found[0]['id']}", json={"token": token.reveal(), "role": role,
+                                                                 "status": "active"})  # fmt: skip
+    else:
+        client.request("POST", "/users", json={"first_name": "NewsPilot", "last_name": "AI", "email": email,
+                                               "role": role, "token": token.reveal(), "status": "active"})  # fmt: skip
+    return token
 
 
 # ── reading categories and authors ──────────────────────────────────────────────────────────────────────────

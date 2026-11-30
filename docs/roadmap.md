@@ -31,14 +31,15 @@ article, and healthy search indexing with no manual actions.
 ## Phase 1: first public release
 
 - **Python package** on PyPI (`pipx install newspilot`, `uv tool install newspilot`), published from GitHub
-  Actions with trusted publishing (no stored tokens)
+  Actions with trusted publishing (no stored tokens) (workflow done; published on the first version tag)
 - **Docker image** on GitHub Container Registry, multi-architecture, with signed build provenance and an SBOM
   (Dockerfile and publishing workflow done; published on the first version tag)
 - **Docker Compose** bundle: engine, PostgreSQL and Directus in one command (done)
-- **One-click templates:** Coolify first (template done), then Railway, Render and DigitalOcean
+- **One-click templates:** Coolify, Railway, Render, Heroku and a DigitalOcean Droplet (done)
+- **`newspilot quickstart`** and a step-by-step guide for trying it on your own computer (done)
 - **Dev container** for GitHub Codespaces
-- Versioned releases with a changelog; documentation; published evaluation results; the CLA process opened to
-  outside contributors
+- Versioned releases with a changelog (done, from 0.1.0); documentation (done); published evaluation results; the
+  CLA process opened to outside contributors
 
 ## Phase 2 onwards
 

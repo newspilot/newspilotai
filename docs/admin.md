@@ -10,10 +10,11 @@ audit log under their name.
 
 | Role | Can |
 |---|---|
-| **Editor** | See the status, decide story ideas, manage sources and outlets, choose the author of each category |
-| **Admin** | All of that, plus settings, publishing modes, connections, AI keys and models, and people |
+| **Editor** | See the status, decide story ideas, refresh articles, manage sources and outlets, choose the author of each category |
+| **Admin** | All of that, plus settings, publishing modes, connections, the newsletter, AI keys and models, and people |
 
-Create the first admin from the command line. The password is asked for and never typed on the command line:
+`newspilot quickstart` creates the first admin. To add one from the command line yourself (the password is asked for
+and never typed on the command line):
 
 ```bash
 newspilot user add my-site you@example.com "Your Name" --role admin

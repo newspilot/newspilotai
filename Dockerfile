@@ -10,7 +10,7 @@
 
 FROM python:3.12.16-slim-bookworm AS build
 WORKDIR /src
-COPY engine/pyproject.toml engine/README.md ./
+COPY engine/pyproject.toml engine/README.md engine/LICENSE engine/NOTICE ./
 COPY engine/src ./src
 RUN pip install --no-cache-dir --upgrade "pip>=25,<27" \
  && pip wheel --no-cache-dir --wheel-dir /wheels .

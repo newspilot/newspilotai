@@ -10,6 +10,9 @@
 #   web        the website, the admin panel (/admin) and Slack button clicks, on port 8000 (newspilot serve)
 #   directus   the CMS, on port 8055
 #   caddy      optional (--profile proxy): HTTPS for both, with automatic certificates
+#   mailpit    optional (--profile mail): a test mail server for trying the newsletter locally (web UI on port 8025)
+#
+# Trying it on your own computer? ./local-env.sh writes a .env for that, and docs/local.md has every step.
 #
 # Put both web ports behind HTTPS (a reverse proxy, or your host's, such as Coolify's). docs/deploy.md has the steps.
 
@@ -26,7 +29,10 @@ x-engine: &engine
     NEWSPILOT_OPENROUTER_API_KEY: ${NEWSPILOT_OPENROUTER_API_KEY:-}
     NEWSPILOT_EXA_API_KEY: ${NEWSPILOT_EXA_API_KEY:-}
     NEWSPILOT_ALLOW_PRIVATE_CMS: ${NEWSPILOT_ALLOW_PRIVATE_CMS:-}
+    NEWSPILOT_ALLOW_PRIVATE_SMTP: ${NEWSPILOT_ALLOW_PRIVATE_SMTP:-}
     NEWSPILOT_SITE: ${NEWSPILOT_SITE:-}
+    # Only the email, as the default answer in `newspilot quickstart`; the Directus admin's password is never passed.
+    DIRECTUS_ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL:-}
     # The web process sits behind a reverse proxy: trust its X-Forwarded-Proto, so cookies are Secure over HTTPS.
     FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
 
@@ -120,6 +126,16 @@ services:
     depends_on:
       - web
       - directus
+
+  # Optional test mail server (`--profile mail`): the newsletter's emails land here instead of real inboxes. In the
+  # admin panel (Connections, Email): host mailpit, port 1025, security "No encryption", which needs
+  # NEWSPILOT_ALLOW_PRIVATE_SMTP=1. Read the emails at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    profiles: ["mail"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
 
 volumes:
   caddy-data:
