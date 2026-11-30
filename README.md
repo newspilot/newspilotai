@@ -23,8 +23,10 @@ These are defaults the code enforces, not options you have to remember to turn o
   published "unchecked".
 - **Sources, not scraping.** Every claim is traced to a source. The engine respects robots.txt and opt-outs,
   limits how much of any one source it quotes, and treats paywalled sources as links only.
-- **Licensed images only.** Images come only from sources with a machine-checked licence (or that you upload).
-  Each one carries stored provenance. Crediting an image is not the same as licensing it.
+- **Licensed images only.** Photos come only from sources with a machine-checked open licence, outlets you mark
+  as press newsrooms, or your own uploads. Each one carries stored provenance. Crediting an image is not the same as
+  licensing it. Without a licensed photo, an article gets a labelled AI illustration (never photorealistic, no
+  people), and the engine keeps looking for a real photo.
 - **Real bylines.** Articles name a real person who takes editorial responsibility. There are no synthetic
   personas.
 - **No "publish at scale".** An information-gain check holds drafts that add nothing new. Publishing limits

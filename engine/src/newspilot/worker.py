@@ -16,7 +16,9 @@ On each pass, for each site:
    credits (hosted service) is asked again later, and that never counts as a try.
 6. **Quality-check** new drafts. If the review could not run, it is tried again after FAILURE_RETRY_HOURS; the gate
    holds the article after three tries.
-7. **Publish** to the site's Directus: a checked article becomes a draft there for an editor (or is published in
+7. **Images**: a licensed photo, else a labelled AI illustration, for each checked article; and the backfill, which
+   looks again for a real photo (newspilot.images).
+8. **Publish** to the site's Directus: a checked article becomes a draft there for an editor (or is published in
    auto mode), and what editors did in Directus is picked up (newspilot.directus). Before scouting, the site's
    categories and authors are read from Directus every directus.CMS_SYNC_MINUTES.
 
@@ -43,7 +45,7 @@ from sqlalchemy import func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from newspilot import audit, directus, drafting, gate, research, scoring, scout, settings, slack
+from newspilot import audit, directus, drafting, gate, images, research, scoring, scout, settings, slack
 from newspilot.db.models import Article, ArticleCheck, Lead, TenantSchedule
 from newspilot.tenancy import TenantContext, active_tenant_ids, tenant_session
 
@@ -69,6 +71,7 @@ class Deps:
     slack: Any = None  # a function that makes a Slack client from a token (slack.SlackClient by default)
     secrets: Any = None  # a SecretStore (by default one using NEWSPILOT_MASTER_KEY)
     cms: Any = None  # a function that makes a Directus client from (url, token) (directus.DirectusClient by default)
+    image_sources: Any = None  # where image searches go (image_search.Sources.default() by default)
 
     def resolved(self) -> Deps:
         from newspilot.fetch import Fetcher
@@ -82,6 +85,7 @@ class Deps:
             self.slack,
             self.secrets,
             self.cms,
+            self.image_sources,
         )
 
 
@@ -169,6 +173,16 @@ def _cms_sync(sessions, ctx, deps: Deps, run: SiteRun) -> None:
             return
     result = directus.sync(sessions, ctx, (deps.cms or directus.DirectusClient)(cfg.url, cfg.token))
     run.count("cms_synced")
+    run.errors.extend(result.errors)
+
+
+def _images(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    result = images.run(sessions, ctx, llm=deps.llm, sources=deps.image_sources, cms_factory=deps.cms,
+                        store=deps.secrets)  # fmt: skip
+    for name in ("photos", "illustrations", "none", "replaced", "kept_editor"):
+        n = getattr(result, name)
+        if n:
+            run.count(f"images_{name}", n)
     run.errors.extend(result.errors)
 
 
@@ -319,6 +333,7 @@ STEPS: list[tuple[str, Callable]] = [
     ("research", _research),
     ("draft", _draft),
     ("check", _check),
+    ("images", _images),
     ("publish", _publish),
 ]
 

@@ -351,6 +351,8 @@ class OutletRule(Base):
     domain: Mapped[str] = mapped_column(String(253), primary_key=True)
     rule: Mapped[str] = mapped_column(String(16), nullable=False)
     note: Mapped[str | None] = mapped_column(Text)
+    # The site owner allows this outlet's own images (a newsroom's press images), migration 0014.
+    press_images: Mapped[bool] = mapped_column(nullable=False, server_default="false")
     updated_by: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[dt.datetime] = _now()
     updated_at: Mapped[dt.datetime] = _now()
@@ -474,3 +476,46 @@ class ArticlePublication(Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[dt.datetime] = _now()
     synced_at: Mapped[dt.datetime] = _now()
+
+
+class ArticleImage(Base):
+    """An image chosen for an article, with its provenance and licence. Never rewritten; replaced by a new row."""
+
+    __tablename__ = "article_images"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    article_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("articles.id"), nullable=False)
+    origin: Mapped[str] = mapped_column(String(16), nullable=False)
+    page_url: Mapped[str | None] = mapped_column(Text)
+    file_url: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(Text)
+    creator: Mapped[str | None] = mapped_column(Text)
+    licence: Mapped[str] = mapped_column(Text, nullable=False)
+    licence_url: Mapped[str | None] = mapped_column(Text)
+    credit: Mapped[str] = mapped_column(Text, nullable=False)
+    alt: Mapped[str | None] = mapped_column(Text)
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    ai_generated: Mapped[bool] = mapped_column(nullable=False, server_default="false")
+    check_result: Mapped[str] = mapped_column(String(16), nullable=False)
+    check_note: Mapped[str | None] = mapped_column(Text)
+    directus_file_id: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="current")
+    created_at: Mapped[dt.datetime] = _now()
+
+
+class ArticleImageState(Base):
+    """What image an article has now, and when the next search for a licensed photo is due."""
+
+    __tablename__ = "article_image_state"
+
+    article_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("articles.id"), primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    has: Mapped[str] = mapped_column(String(8), nullable=False)
+    searches: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    next_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[dt.datetime] = _now()
+    updated_at: Mapped[dt.datetime] = _now()

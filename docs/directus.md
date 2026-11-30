@@ -86,11 +86,13 @@ Four collections, the same for every site:
 - **Articles:** the headline, the address (slug), the standfirst (`short_description`), the text (`content`), the
   category and author, tags, the main image with its alt text and credit, search-result title and description,
   noindex, published and updated dates, the dateline, key takeaways, key facts, corrections, sponsored and
-  affiliate flags, and a redirect for merged stories. The engine adds four fields of its own:
+  affiliate flags, and a redirect for merged stories. The engine adds fields of its own:
   - `sources`: the links an article was written from, so readers can see them;
   - `ai_disclosure`: what readers are told about how it was made and reviewed;
   - `review_checklist`: the boxes an editor ticks to approve;
-  - `newspilot_id`: which engine article an item belongs to.
+  - `newspilot_id`: which engine article an item belongs to;
+  - `featured_image_licence_url` and `featured_image_source_url`: the main image's licence and where it came from
+    ([`images.md`](images.md)).
 - **Categories:** the name, the slug, a description (story ideas are matched against it) and an introduction for
   the category page.
 - **author:** the name, the slug, the role, a bio, a photo, experience, location, alma mater, expertise,
