@@ -32,8 +32,11 @@ TENANT_TABLES = ("tenant_settings", "tenant_keys", "tenant_secrets", "audit_log"
 def _roles() -> tuple[str, str]:
     owner = validate_role_name(op.get_bind().execute(text("SELECT current_user")).scalar_one())
     app = validate_role_name(context.config.attributes["app_role"])
-    if owner == app:
-        raise RuntimeError("the application role must not be the role that owns the tables (it would bypass RLS)")
+    if owner == app and not context.config.attributes.get("single_user"):
+        raise RuntimeError(
+            "the application role must not be the role that owns the tables (set NEWSPILOT_SINGLE_DB_USER=1 only on "
+            "hosts that allow a single database user)"
+        )
     return owner, app
 
 
@@ -132,15 +135,17 @@ def upgrade() -> None:
         """)
 
     # tenants: everyone sees only the current tenant's row. The owner may also list and create tenants, which
-    # the SECURITY DEFINER functions below rely on.
+    # the SECURITY DEFINER functions below rely on. In one-user mode the owner is also the application, so it may do
+    # that only while no site is selected: inside a site's session it sees that site's row alone.
+    owner_scope = "newspilot_current_tenant() IS NULL" if owner == app else "true"
     op.execute(f"""
     ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;
     ALTER TABLE tenants FORCE ROW LEVEL SECURITY;
     CREATE POLICY tenant_isolation ON tenants
         USING (id = newspilot_current_tenant())
         WITH CHECK (id = newspilot_current_tenant());
-    CREATE POLICY owner_lists_tenants ON tenants FOR SELECT TO {owner} USING (true);
-    CREATE POLICY owner_creates_tenants ON tenants FOR INSERT TO {owner} WITH CHECK (true);
+    CREATE POLICY owner_lists_tenants ON tenants FOR SELECT TO {owner} USING ({owner_scope});
+    CREATE POLICY owner_creates_tenants ON tenants FOR INSERT TO {owner} WITH CHECK ({owner_scope});
 
     CREATE FUNCTION newspilot_create_tenant(p_slug text, p_name text) RETURNS uuid
         LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public
