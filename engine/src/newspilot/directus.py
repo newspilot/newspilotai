@@ -33,6 +33,7 @@ import os
 import re
 import socket
 import unicodedata
+import uuid
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
@@ -45,6 +46,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from newspilot import audit, categories, images, settings, slack, workflow
 from newspilot.db.models import (
     Article,
+    ArticleCheck,
     ArticleImageState,
     ArticlePublication,
     ArticleRevision,
@@ -143,6 +145,18 @@ class DirectusClient:
     def update(self, collection: str, item_id: str, data: dict[str, Any]) -> dict[str, Any]:
         return self.request("PATCH", f"/items/{collection}/{item_id}", json=data)
 
+    def save_version(self, collection: str, item_id: str, version_id: str | None, data: dict[str, Any]) -> str:
+        """Save changes to an item as a content version (the live item is untouched): a new version, or more changes
+        to an existing one. An editor compares and promotes it in Directus. Returns the version's id."""
+        if version_id is None:
+            created = self.request("POST", "/versions", json={
+                "name": "NewsPilot AI update", "key": f"newspilot-{uuid.uuid4().hex[:12]}",
+                "collection": collection, "item": str(item_id),
+            })  # fmt: skip
+            version_id = str(created["id"])
+        self.request("POST", f"/versions/{version_id}/save", json=data)
+        return version_id
+
     def upload(self, data: bytes, filename: str, media_type: str, *, title: str, description: str) -> str:
         """Add a file to Directus Files. Returns its id."""
         r = self._http.post(
@@ -222,8 +236,15 @@ def setup(
     if not url:
         raise DirectusError(0, f"set {URL_SETTING} first")
     client = (client_factory or _default_client)(url, admin_token)
-    steps = plan(client.existing_layout())
+    existing = client.existing_layout()
+    steps = plan(existing)
     done = [str(step) for step in steps]
+    # Updates to live articles are reviewed as content versions (newspilot.followups): Articles needs versioning on.
+    versioning_off = ARTICLES in existing and not (
+        (client.request("GET", f"/collections/{ARTICLES}") or {}).get("meta") or {}
+    ).get("versioning")
+    if versioning_off:
+        done.append(f"turn on content versioning for {ARTICLES} (updates to live articles are reviewed as versions)")
     if apply:
         for step in steps:
             if step.kind == "collection":
@@ -232,6 +253,8 @@ def setup(
                 client.request("POST", f"/fields/{step.collection}", json=step.payload)
             else:
                 client.request("POST", "/relations", json=step.payload)
+        if versioning_off:
+            client.request("PATCH", f"/collections/{ARTICLES}", json={"meta": {"versioning": True}})
     if not (client.items(AUTHORS, fields="id", limit=1) if AUTHORS in client.existing_layout() else []):
         done.append(f"add the demo author {DEMO_AUTHOR['name']!r} (rename it to a real person before publishing)")
         if apply:
@@ -441,6 +464,7 @@ def run(
     out = PublishResult()
     account = client.me()  # NewsPilot's own Directus user: its changes are never a person's approval
     _send_new(sessions, ctx, client, cfg, out)
+    _send_updates(sessions, ctx, client, cfg, out)
     _watch(sessions, ctx, client, account, cfg, out)
     for notice in out.notices:
         slack.notify(sessions, ctx, notice, client_factory=slack_factory, store=store)
@@ -512,6 +536,67 @@ def _send_one(sessions, ctx, client, cfg, article_id, out: PublishResult) -> Non
     out.published += 1
     if warning:
         out.notices.append(f"Published: *{slack.escape(title)}*." + warning)
+
+
+def _send_updates(sessions, ctx, client, cfg: DirectusConfig, out: PublishResult) -> None:
+    """Updates to articles already in Directus (newspilot.followups), once their new text passed its check.
+    Auto mode (approved): the live item is updated. Human mode (in review): the update is saved as a content version
+    of the live item, for an editor to compare and promote; promoting it is their approval (see _changed_in_cms)."""
+    with tenant_session(sessions, ctx) as s:
+        checked = (
+            select(ArticleCheck.revision_id)
+            .where(ArticleCheck.article_id == Article.id, ArticleCheck.outcome == "passed")
+            .correlate(Article)
+        )
+        rows = s.execute(
+            select(Article.id, ArticlePublication.external_id, ArticlePublication.update_version, Article.status)
+            .join(ArticlePublication, ArticlePublication.article_id == Article.id)
+            .where(
+                Article.status.in_(("in_review", "approved")),
+                ArticlePublication.remote_status == "published",
+                ArticlePublication.sent_revision_id != Article.current_revision_id,
+                Article.current_revision_id.in_(checked),
+            )
+            .limit(PER_PASS)
+        ).all()
+    for article_id, item_id, version_id, status in rows:
+        try:
+            if status == "approved":
+                with tenant_session(sessions, ctx) as s:
+                    art = workflow.mark_published(s, article_id)
+                    rev = s.get(ArticleRevision, art.current_revision_id)
+                    client.update(ARTICLES, item_id, {
+                        "title": rev.title, "short_description": rev.standfirst, "content": rev.body_html,
+                        "content_updated": _now_iso(), "ai_disclosure": art.disclosure,
+                    })  # fmt: skip
+                    s.execute(update(ArticlePublication).where(ArticlePublication.article_id == article_id)
+                              .values(sent_revision_id=rev.id, synced_at=func.now()))  # fmt: skip
+                out.published += 1
+                continue
+            with tenant_session(sessions, ctx) as s:
+                rev = s.get(ArticleRevision, s.get(Article, article_id).current_revision_id)
+                changes = {"title": rev.title, "short_description": rev.standfirst, "content": rev.body_html,
+                           "content_updated": _now_iso()}  # fmt: skip
+                rev_id, title = rev.id, rev.title
+            version_id = client.save_version(ARTICLES, item_id, version_id, changes)
+            with tenant_session(sessions, ctx) as s:
+                pending = {"sent_revision_id": rev_id, "update_version": version_id, "synced_at": func.now()}
+                s.execute(
+                    update(ArticlePublication).where(ArticlePublication.article_id == article_id).values(**pending)
+                )
+            out.drafts += 1
+            link = f"{cfg.url.rstrip('/')}/admin/content/{ARTICLES}/{item_id}"
+            out.notices.append(
+                f"An update is ready for review in Directus: *{slack.escape(title)}*\n{link}\n"
+                'Open the version "NewsPilot AI update", compare it, and promote it to approve.'
+            )
+        except workflow.PublishLimitReached:
+            out.waiting += 1
+        except (DirectusError, httpx.HTTPError) as e:
+            hint = ""
+            if isinstance(e, DirectusError) and "versioning" in str(e).lower():
+                hint = " Turn on content versioning for Articles: run `newspilot directus setup --apply` again."
+            out.errors.append(f"directus: update of article {article_id}: {e}{hint}")
 
 
 def _now_iso() -> str:
@@ -644,7 +729,7 @@ def _changed_in_cms(sessions, ctx, client, account: str, article_id, item, out: 
                     workflow.approve(s, article_id, art.current_revision_id, checklist, note="published in Directus")
                 art = workflow.mark_published(s, article_id, override_limits=True)  # the editor chose to publish
                 _save(s, article_id, item, remote_status="published", last_error=None,
-                      sent_revision_id=art.current_revision_id)  # fmt: skip
+                      sent_revision_id=art.current_revision_id, update_version=None)  # fmt: skip
                 disclosure = art.disclosure
         except workflow.ApprovalError as e:
             missing = ", ".join(n.replace("_", " ") for n in REVIEW_CHECKLIST if not checklist[n])

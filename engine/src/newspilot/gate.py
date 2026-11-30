@@ -32,7 +32,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from newspilot import audit, leads, linking, quality, research, settings, workflow
-from newspilot.db.models import Article, ArticleCheck, ArticleRevision, Tenant
+from newspilot.db.models import Article, ArticleCheck, ArticleRevision, Lead, Tenant
 from newspilot.tenancy import TenantContext, is_human, tenant_session
 
 MAX_FIX_ROUNDS = 2
@@ -67,6 +67,8 @@ def _context(s: Session, ctx: TenantContext, article_id: uuid.UUID) -> dict[str,
         raise GateError(f"the quality check runs before approval; this article is {art.status}")
     rev = s.get(ArticleRevision, art.current_revision_id)
     pack = research.pack(s, art.lead_id) if art.lead_id else []
+    for follow_up in s.scalars(select(Lead.id).where(Lead.follow_up_of == art.id, Lead.status == "drafted")):
+        pack = [*pack, *research.pack(s, follow_up)]  # an update is checked against the new reporting too
     return {
         "lead_id": art.lead_id,
         "revision": (rev.id, rev.content_hash, rev.title, rev.standfirst, rev.body_html),

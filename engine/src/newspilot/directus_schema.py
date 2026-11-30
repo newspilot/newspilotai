@@ -222,7 +222,7 @@ LAYOUT: tuple[Collection, ...] = (
                                                 readonly=True), {"is_nullable": True}),
             *_STAMPS,
         ),
-        {"archive_field": "status", "archive_value": "archived", "unarchive_value": "draft",
+        {"archive_field": "status", "archive_value": "archived", "unarchive_value": "draft", "versioning": True,
          "display_template": "{{title}}", "sort_field": None},
     ),
     Collection(

@@ -19,6 +19,10 @@ On every pass, the worker also picks up what editors did in Directus:
 - **Published or edited with NewsPilot AI's own Directus account.** This is not a person's approval, so a draft is
   put back to draft. Editors must publish from their own accounts.
 - **An editor corrects a live article.** The correction is saved as a revision approved by that editor.
+- **A follow-up story updates a live article.** In human mode the update is saved as a Directus **content version**
+  of that article (named "NewsPilot AI update"), and the live article stays as it is. An editor opens the article,
+  switches to the version, reads it and **promotes** it; that is their approval of the update. In auto mode the
+  update goes live straight away, labelled as not reviewed by a person.
 - **An editor unpublishes, archives or deletes an article.** The engine records that too, and an editor can
   publish it again later.
 
@@ -43,11 +47,13 @@ On every pass, the worker also picks up what editors did in Directus:
    newspilot directus setup my-site --apply
    ```
 
-   It only ever **adds** what is missing. It never changes or deletes anything you already have, so it is safe to
+   It only ever **adds** what is missing, with one exception: it turns on **content versioning** for Articles if
+   it is off, because updates to live articles are sent as versions. It never deletes anything, so it is safe to
    run on a Directus that is already in use.
 
 3. **Create a user for NewsPilot AI.** In Directus, add a user (for example "NewsPilot AI"), with a role that can
-   read and update `Articles`, create them, and read `Categories` and `author`. Generate a static token for that
+   read and update `Articles`, create them, and read `Categories` and `author`. For follow-up stories in human
+   mode, also let it create, read and update **Versions** (`directus_versions`). Generate a static token for that
    user and store it:
 
    ```bash

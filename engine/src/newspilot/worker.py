@@ -43,7 +43,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import func, or_, select, true, update
+from sqlalchemy import and_, func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -330,27 +330,33 @@ def _draft(sessions, ctx, deps: Deps, run: SiteRun) -> None:
 
 
 def _check(sessions, ctx, deps: Deps, run: SiteRun) -> None:
-    """New drafts, and drafts whose last check could not run, at most once per FAILURE_RETRY_HOURS."""
+    """New drafts, updates to published articles (newspilot.followups) whose new text is not checked yet, and those
+    whose last check could not run, at most once per FAILURE_RETRY_HOURS."""
     with tenant_session(sessions, ctx) as s:
         latest = (
-            select(ArticleCheck.outcome, ArticleCheck.checked_at)
+            select(ArticleCheck.outcome, ArticleCheck.checked_at, ArticleCheck.revision_id)
             .where(ArticleCheck.article_id == Article.id)
             .order_by(ArticleCheck.checked_at.desc())
             .limit(1)
             .lateral()
         )
+        unchecked_update = and_(
+            Article.status == "in_review",
+            or_(latest.c.revision_id.is_(None), latest.c.revision_id != Article.current_revision_id),
+        )
         rows = s.execute(
-            select(Article.id, latest.c.outcome, latest.c.checked_at)
+            select(Article.id, latest.c.outcome, latest.c.checked_at, latest.c.revision_id, Article.current_revision_id)
             .outerjoin(latest, true())
-            .where(Article.status == "draft")
+            .where(or_(Article.status == "draft", unchecked_update))
             .order_by(Article.created_at)
             .limit(PER_STEP_LIMIT)
         ).all()
         now = s.scalar(select(func.now()))
-    for article_id, outcome, checked_at in rows:
-        if outcome == "unavailable" and now - checked_at < dt.timedelta(hours=FAILURE_RETRY_HOURS):
+    for article_id, outcome, checked_at, checked_revision, current_revision in rows:
+        same_text = checked_revision == current_revision
+        if same_text and outcome == "unavailable" and now - checked_at < dt.timedelta(hours=FAILURE_RETRY_HOURS):
             continue
-        if outcome in ("passed", "held"):
+        if same_text and outcome in ("passed", "held"):
             continue  # already decided; a person moves it on from here
         try:
             result = gate.check_article(sessions, ctx, article_id, deps.llm)
