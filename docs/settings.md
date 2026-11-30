@@ -29,20 +29,21 @@ analytics and Telegram are not part of the engine.
 
 | Panel page | What is on it | Settings |
 |---|---|---|
-| Status | When the worker last ran and what it did, errors (for example a rejected key), ideas waiting, drafts in Directus, articles published today | – |
+| Dashboard | What needs attention (for example a rejected key), counts of ideas and articles, the worker's last pass | – |
 | Story ideas | Shortlisted ideas with Approve, Urgent and Reject (the same as the Slack buttons, for sites without Slack) | – |
-| Settings: site | Language; what the site covers | `site.language`, `site.audience` |
-| Settings: website | Logo, accent colour, footer text; IndexNow | `website.logo`, `website.accent`, `website.footer`, `indexnow.enabled` |
-| Settings: publishing | Who approves final articles (site, and per category on the Categories page); articles per day; minimum gap between articles | `tenants.publish_mode`, `publish.daily_limit`, `publish.min_gap_minutes` |
-| Settings: story ideas | Minimum score; send ideas to Slack every N minutes | `leads.min_score`, `slack.post_every_minutes` |
-| Settings: quality | The quality gate, information gain, copying and quote limits, minimum length | `quality.min_score`, `info_gain.min`, `quality.max_copy_run`, `quality.max_quote_words`, `draft.min_words` |
-| Settings: links | Internal links on or off; most links per article | `links.internal`, `links.max_internal` |
-| Settings: running | How often feeds are read; oldest feed items used | `schedule.scout_minutes`, `scout.max_age_hours` |
-| Categories and authors | Each category's approval mode and author (several categories may share one); the default author | – |
-| Sources | Feeds; outlet rules (allow, block, link only) and press images | – |
-| Connections | Directus (address and token), Slack (channel and tokens), the website's domain | `directus.url`, `slack.channel` |
-| AI | Keys (OpenRouter, Exa), stored encrypted and never shown again; the model for each step (admins only) | `models.*` |
+| Publishing | Cards: schedule & approval (who approves final articles, articles per day, minimum gap); story filter (minimum score, Slack batch interval); internal links | `tenants.publish_mode`, `publish.daily_limit`, `publish.min_gap_minutes`, `leads.min_score`, `slack.post_every_minutes`, `links.internal`, `links.max_internal` |
+| Feeds & outlets | Feeds; outlet rules (allow, block, link only) and press images | – |
+| Categories & authors | Add a category (created in Directus); the default author; each category's author (several may share one) and approval mode | – |
+| Site & website | Cards: site (name, language, publisher, public contact); about (what the site covers, what it is for); look (logo upload, colour scheme, font style); website (footer, IndexNow) | `site.language`, `site.audience`, `site.about`, `website.logo`, `website.accent`, `website.font`, `website.footer`, `indexnow.enabled` |
+| Connections | Directus (address and token), Slack (channel, tokens, a test message), the website's domain | `directus.url`, `slack.channel` |
+| AI & keys | OpenRouter and Exa keys, stored encrypted and never shown again | – |
+| Models | The model for each step | `models.*` |
 | People | Who can sign in; admins and editors | – |
+| Advanced | Cards: quality gate, originality, scouting | `quality.min_score`, `info_gain.min`, `draft.min_words`, `quality.max_copy_run`, `quality.max_quote_words`, `schedule.scout_minutes`, `scout.max_age_hours` |
+
+**First-run wizard.** After the first admin signs in, `/admin/setup` asks for the site's name, language, publisher
+and contact; what the site covers and what it is for; the Directus connection; the logo, colour scheme and font; and
+the categories. Every step can be skipped, and everything it asks can be changed later on the pages above.
 
 **Not in the panel** (on purpose, to keep it short; defaults apply): house style (`site.house_style`, empty), story
 ideas per day (`leads.daily_ideas`, no limit), articles per day per category (`publish.category_daily_limits`, no

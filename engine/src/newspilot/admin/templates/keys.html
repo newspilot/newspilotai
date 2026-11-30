@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_secret.html" import secret_state %}{% from "_icons.html" import card_head %}{% from "_page.html" import head, save %}{% block title %}AI &amp; keys{% endblock %}
+{% block main %}
+{{ head("AI & keys", "The site's own keys, stored encrypted and never shown again. Without one, the installation's key is used if there is one.") }}
+<div class="grid">
+{% for p, label, purpose, info, env_key in keys %}
+<form class="card" method="post">{% include "_csrf.html" %}<input type="hidden" name="provider" value="{{ p }}">
+  {{ card_head("key", label, purpose) }}
+  <div class="card-body"><div class="field"><label for="k{{ p }}">{{ label }} key</label><input id="k{{ p }}" type="password" name="key" autocomplete="off">
+  <p class="help">{{ secret_state(info) }}{% if env_key %} <span class="pill">installation key available</span>{% endif %}</p></div></div>{{ save(saved, p) }}
+</form>
+{% endfor %}
+</div>
+{% endblock %}

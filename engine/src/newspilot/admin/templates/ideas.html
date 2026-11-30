@@ -1,19 +1,18 @@
-{% extends "base.html" %}{% block title %}Story ideas{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import card_head %}{% from "_page.html" import head %}{% block title %}Story ideas{% endblock %}
 {% block main %}
-<h1>Story ideas</h1>
-<p class="help">Ideas waiting for an editor, best first. The same as the Slack buttons: Urgent is researched and drafted first.</p>
+{{ head("Story ideas", "Ideas waiting for an editor, best first. The same as the Slack buttons: Urgent is researched and drafted before the rest.") }}
+<section class="card">{{ card_head("inbox", ideas | length ~ " waiting", "Choose a category, then decide.") }}
 {% for lead in ideas %}
-<div class="card">
-  <h2 style="margin-top:0">{{ lead.title }}</h2>
-  <p class="muted"><a href="{{ lead.source_url }}" rel="noopener noreferrer">{{ lead.outlet or 'source' }}</a>{% if lead.score is not none %} · score {{ lead.score }}{% endif %}</p>
-  {% if lead.score_reason %}<p><em>{{ lead.score_reason }}</em></p>{% endif %}
-  {% if lead.summary %}<p>{{ lead.summary | truncate(400) }}</p>{% endif %}
+<div class="list-item">
+  <h3>{{ lead.title }}</h3>
+  <p class="muted" style="margin:0 0 6px"><a href="{{ lead.source_url }}" rel="noopener noreferrer">{{ lead.outlet or 'source' }}</a>{% if lead.score is not none %} · <span class="pill">score {{ lead.score }}</span>{% endif %}</p>
+  {% if lead.score_reason %}<p style="margin:0 0 6px"><em>{{ lead.score_reason }}</em></p>{% endif %}
+  {% if lead.summary %}<p class="muted" style="margin:0 0 10px">{{ lead.summary | truncate(400) }}</p>{% endif %}
   <form method="post" class="row">{% include "_csrf.html" %}<input type="hidden" name="lead" value="{{ lead.id }}">
     {% if categories %}<label class="skip" for="c{{ lead.id }}">Category</label><select id="c{{ lead.id }}" name="category" style="max-width:240px"><option value="">Choose a category</option>{% for c in categories %}<option value="{{ c.id }}"{% if c.id == lead.suggested_category_id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>{% endif %}
-    <button class="primary" name="decision" value="approve">Approve</button>
-    <button name="decision" value="urgent">Urgent</button>
-    <button class="danger" name="decision" value="reject">Reject</button>
+    <button class="primary" name="decision" value="approve">Approve</button><button name="decision" value="urgent">Urgent</button><button class="danger" name="decision" value="reject">Reject</button>
   </form>
 </div>
-{% else %}<p>No story ideas are waiting.</p>{% endfor %}
+{% else %}<div class="card-body"><p style="margin:0">No story ideas are waiting.</p></div>{% endfor %}
+</section>
 {% endblock %}

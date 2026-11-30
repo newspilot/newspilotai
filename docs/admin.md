@@ -30,19 +30,40 @@ NEWSPILOT_SITE=my-site newspilot serve
 
 Then go to `http://127.0.0.1:8000/admin`.
 
+## First-run setup
+
+After the first admin signs in, the panel opens a short setup wizard (`/admin/setup`):
+
+1. **Your site:** name, language, publisher and public contact.
+2. **About:** what the site covers (story ideas are scored against it) and what it is for (shown on the website's
+   About page and to search engines).
+3. **Connect Directus:** its address and NewsPilot AI's token.
+4. **Look:** logo upload (PNG, JPEG or WebP, kept in Directus Files), a colour scheme (six presets or your own
+   colour) and a font style (classic, modern or mixed).
+5. **Categories:** one per line, with what belongs in each. They are created in Directus.
+
+Every step can be skipped, and "Finish later" leaves the wizard. Everything it asks is saved like any other setting,
+and can be changed at any time on **Site & website**, **Connections** and **Categories & authors**.
+
 ## Pages
 
-| Page | What is on it |
-|---|---|
-| Status | What needs attention (a rejected key, no Directus, no domain, the demo author still in use), how many ideas and articles are waiting, and the worker's last pass |
-| Story ideas | Ideas waiting for an editor, with Approve, Urgent and Reject. The same as the Slack buttons, so a site works without Slack too |
-| Sources | Feeds to read; outlet rules (allow, block, link only) and press images |
-| Categories and authors | The default author; each category's author (several categories can share one) and, for admins, who approves its final articles |
-| Settings | The settings chosen for the panel, in groups: site, website, publishing, story ideas, quality, links and running ([`settings.md`](settings.md)) |
-| Connections | Directus, Slack (with a "send a test message" button) and the website's domain |
-| AI | The site's OpenRouter and Exa keys, and the model for each step |
-| People | Who can sign in, their roles; add people, turn accounts off |
-| Your account | Change your own password |
+The panel looks like the earlier bot admin: a sidebar with grouped sections, and cards that each save on their own.
+
+| Section | Page | What is on it |
+|---|---|---|
+| | Dashboard | What needs attention (a rejected key, no Directus, no domain, the demo author still in use), counts, and the worker's last pass |
+| | Story ideas | Ideas waiting for an editor, with Approve, Urgent and Reject: the same as the Slack buttons, so a site works without Slack too |
+| Content | Publishing | Schedule & approval; story filter; internal links |
+| Content | Feeds & outlets | Feeds to read; outlet rules (allow, block, link only) and press images |
+| Content | Categories & authors | Add a category; the default author; each category's author (several categories can share one) and, for admins, who approves its final articles |
+| Setup | Site & website | Site (name, language, publisher, contact); about; look (logo, colours, font); website (footer, IndexNow) |
+| Setup | Connections | Directus, Slack (with a "send a test message" button) and the website's domain |
+| Setup | AI & keys | The site's OpenRouter and Exa keys |
+| Setup | Models | The model for each step |
+| Setup | People | Who can sign in, their roles; add people, turn accounts off |
+| Setup | Advanced | Quality gate, originality limits, scouting |
+
+You can also change your own password (click your name).
 
 Keys and tokens are stored encrypted. After saving, the panel only shows that a key is saved, its status and its
 last four characters, never the key itself.

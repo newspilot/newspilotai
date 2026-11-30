@@ -90,6 +90,19 @@ class Site:
     accent: str
     footer: str
     content: Any
+    about: str = ""
+    contact: str = ""
+    font: str = "mixed"
+
+    @property
+    def fonts(self) -> dict[str, str]:
+        """Headline and text fonts for the chosen style (website.font)."""
+        sans = (
+            'system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Ubuntu,Cantarell,"Helvetica Neue",Arial,sans-serif'
+        )
+        serif = 'Georgia,"Iowan Old Style","Noto Serif",serif'
+        head, text = {"classic": (serif, serif), "modern": (sans, sans)}.get(self.font, (sans, serif))
+        return {"head": head, "text": text}
 
     @property
     def theme(self) -> dict[str, str]:
@@ -124,6 +137,8 @@ def create_routes(sessions: sessionmaker[Session], *, client_factory=None, store
                 language=settings.get(s, "site.language") or "en", description=settings.get(s, "site.audience") or "",
                 logo=(settings.get(s, "website.logo") or "").lower() or None,
                 accent=settings.get(s, "website.accent") or "#1a56db", footer=settings.get(s, "website.footer") or "",
+                about=settings.get(s, "site.about") or "", contact=tenant.publisher_contact or "",
+                font=settings.get(s, "website.font") or "mixed",
                 content=content,
             )  # fmt: skip
 
@@ -239,6 +254,12 @@ def create_routes(sessions: sessionmaker[Session], *, client_factory=None, store
         items = site.content.search(query, limit=PAGE_SIZE) if len(query) >= 2 else []
         return page("search.html", site, title="Search", path="/search", query=query, items=items, noindex=True)
 
+    def about(request, site):
+        if not site.about:
+            return not_found(site)
+        return page("about.html", site, title=f"About {site.name}", path="/about", description=site.about,
+                    schema=seo.about_page(site))  # fmt: skip
+
     def legal(request, site):
         p = next((p for p in site.content.pages() if p["slug"] == request.path_params["slug"]), None)
         if p is None:
@@ -289,7 +310,8 @@ def create_routes(sessions: sessionmaker[Session], *, client_factory=None, store
         ("/robots.txt", robots), ("/sitemap.xml", sitemap), ("/news-sitemap.xml", news_sitemap),
         ("/feed.xml", feed), ("/llms.txt", llms),
         ("/{key}.txt", indexnow_key), ("/media/{file}", media), ("/search", search),
-        ("/author/{slug}", author), ("/tag/{slug}", tag), ("/legal/{slug}", legal), ("/article/{slug}", article),
+        ("/author/{slug}", author), ("/tag/{slug}", tag), ("/legal/{slug}", legal), ("/about", about),
+        ("/article/{slug}", article),
         ("/", home), ("/{section}/", section), ("/{section}", section_slash), ("/{section}/{slug}", article),
     ]  # fmt: skip
     return [Route(path, handler(fn), methods=["GET", "HEAD"]) for path, fn in routes]

@@ -1,33 +1,32 @@
-{% extends "base.html" %}{% block title %}Sources{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import card_head %}{% from "_page.html" import head, save %}{% block title %}Feeds &amp; outlets{% endblock %}
 {% block main %}
-<h1>Sources</h1>
-<div class="card"><h2 style="margin-top:0">Feeds</h2>
+{{ head("Feeds & outlets", "Where story ideas come from, and how each outlet's articles may be used.") }}
+<div class="grid">
+<form class="card" method="post">{% include "_csrf.html" %}<input type="hidden" name="action" value="add_source">
+  {{ card_head("rss", "Add a feed", "An RSS or Atom feed to read for story ideas.") }}
+  <div class="card-body"><div class="field"><label for="url">Feed address</label><input id="url" type="url" name="url" placeholder="https://example.org/feed.xml" required></div>
+  <div class="field"><label for="name">Name (optional)</label><input id="name" type="text" name="name"></div></div>{{ save(saved, "add_source") }}
+</form>
+<form class="card" method="post">{% include "_csrf.html" %}<input type="hidden" name="action" value="set_rule">
+  {{ card_head("shield", "Outlet rule", "allow: may be used. block: never used. link only: credited and linked, its text never read (paywalls).") }}
+  <div class="card-body"><div class="field"><label for="domain">Outlet domain</label><input id="domain" type="text" name="domain" placeholder="example.com" required></div>
+  <div class="field"><label for="rule">Rule</label><select id="rule" name="rule"><option value="allow">allow</option><option value="block">block</option><option value="link_only">link only</option></select></div>
+  <div class="field"><label for="note">Note (optional)</label><input id="note" type="text" name="note"></div></div>{{ save(saved, "set_rule") }}
+</form>
+</div>
+<section class="card" style="margin-top:20px">{{ card_head("rss", "Feeds", feeds | length ~ " feeds") }}<div class="card-body" style="padding-top:4px">
 <table><thead><tr><th>Feed</th><th>Last read</th><th></th></tr></thead><tbody>
-{% for f in feeds %}<tr><td>{{ f.name or f.url }}<br><span class="muted">{{ f.url }}</span>{% if not f.enabled %} <span class="tag">off</span>{% endif %}</td>
-  <td>{% if f.last_fetched_at %}{{ f.last_fetched_at.strftime('%Y-%m-%d %H:%M') }} · {{ f.last_status or '' }}{% if f.last_error %}<br><span class="muted">{{ f.last_error | truncate(120) }}</span>{% endif %}{% else %}not yet{% endif %}</td>
+{% for f in feeds %}<tr><td><b>{{ f.name or f.url }}</b>{% if not f.enabled %} <span class="pill">off</span>{% endif %}<br><span class="help">{{ f.url }}</span></td>
+  <td>{% if f.last_fetched_at %}{{ f.last_fetched_at.strftime('%Y-%m-%d %H:%M') }} <span class="pill {{ 'ok' if (f.last_status or '').startswith('ok') else '' }}">{{ f.last_status or '' }}</span>{% if f.last_error %}<br><span class="help">{{ f.last_error | truncate(120) }}</span>{% endif %}{% else %}not yet{% endif %}</td>
   <td><form method="post" class="row">{% include "_csrf.html" %}<input type="hidden" name="source" value="{{ f.id }}">
-    <button name="action" value="{{ 'disable' if f.enabled else 'enable' }}">{{ 'Turn off' if f.enabled else 'Turn on' }}</button>
-    <button class="danger" name="action" value="remove_source">Remove</button></form></td></tr>
-{% else %}<tr><td colspan="3">No feeds yet.</td></tr>{% endfor %}
-</tbody></table>
-<form method="post" class="row" style="margin-top:12px">{% include "_csrf.html" %}<input type="hidden" name="action" value="add_source">
-  <label class="skip" for="url">Feed address</label><input id="url" type="url" name="url" placeholder="https://example.org/feed.xml" required style="max-width:380px">
-  <label class="skip" for="name">Name</label><input id="name" type="text" name="name" placeholder="Name (optional)" style="max-width:200px">
-  <button class="primary">Add feed</button></form>
-</div>
-<div class="card"><h2 style="margin-top:0">Outlets</h2>
-<p class="help"><strong>allow</strong>: may be used. <strong>block</strong>: never used. <strong>link only</strong>: credited and linked, but its text is never read (for example paywalled sites). <strong>Press images</strong>: the outlet's own images may be used (a company's or public body's newsroom); this is your decision, recorded as such.</p>
+    <button class="small" name="action" value="{{ 'disable' if f.enabled else 'enable' }}">{{ 'Turn off' if f.enabled else 'Turn on' }}</button>
+    <button class="small danger" name="action" value="remove_source">Remove</button></form></td></tr>
+{% else %}<tr><td colspan="3">No feeds yet.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card">{{ card_head("shield", "Outlets", "Press images: the outlet's own images may be used (a company's or public body's newsroom). This is your decision, recorded as such.") }}<div class="card-body" style="padding-top:4px">
 <table><thead><tr><th>Outlet</th><th>Rule</th><th>Press images</th><th></th></tr></thead><tbody>
-{% for r in rules %}<tr><td>{{ r.domain }}{% if r.note %}<br><span class="muted">{{ r.note }}</span>{% endif %}</td><td>{{ r.rule | replace('_', ' ') }}</td><td>{{ 'yes' if r.press_images else 'no' }}</td>
+{% for r in rules %}<tr><td><b>{{ r.domain }}</b>{% if r.note %}<br><span class="help">{{ r.note }}</span>{% endif %}</td><td><span class="pill">{{ r.rule | replace('_', ' ') }}</span></td><td>{{ 'yes' if r.press_images else 'no' }}</td>
   <td><form method="post" class="row">{% include "_csrf.html" %}<input type="hidden" name="domain" value="{{ r.domain }}">
-    {% if r.rule == 'allow' %}<button name="action" value="{{ 'press_off' if r.press_images else 'press_on' }}">{{ 'Stop press images' if r.press_images else 'Allow press images' }}</button>{% endif %}
-    <button class="danger" name="action" value="remove_rule">Remove</button></form></td></tr>
-{% else %}<tr><td colspan="4">No outlet rules.</td></tr>{% endfor %}
-</tbody></table>
-<form method="post" class="row" style="margin-top:12px">{% include "_csrf.html" %}<input type="hidden" name="action" value="set_rule">
-  <label class="skip" for="domain">Outlet domain</label><input id="domain" type="text" name="domain" placeholder="example.com" required style="max-width:240px">
-  <label class="skip" for="rule">Rule</label><select id="rule" name="rule" style="max-width:160px"><option value="allow">allow</option><option value="block">block</option><option value="link_only">link only</option></select>
-  <label class="skip" for="note">Note</label><input id="note" type="text" name="note" placeholder="Note (optional)" style="max-width:220px">
-  <button class="primary">Save rule</button></form>
-</div>
+    {% if r.rule == 'allow' %}<button class="small" name="action" value="{{ 'press_off' if r.press_images else 'press_on' }}">{{ 'Stop press images' if r.press_images else 'Allow press images' }}</button>{% endif %}
+    <button class="small danger" name="action" value="remove_rule">Remove</button></form></td></tr>
+{% else %}<tr><td colspan="4">No outlet rules.</td></tr>{% endfor %}</tbody></table></div></section>
 {% endblock %}

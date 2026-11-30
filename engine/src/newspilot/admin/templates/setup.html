@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% from "_card.html" import card_fields %}{% from "_icons.html" import card_head, icon %}{% block title %}Set up your site{% endblock %}
+{% block main %}
+<div class="page-head"><h1>Set up your site</h1><p>A few questions to get started. Skip anything you are not sure about: everything here can be changed later, on Site &amp; website, Connections and Categories &amp; authors.</p></div>
+<ol class="steps">{% for id, title, _ in steps %}<li class="{{ 'done' if loop.index0 < n else ('now' if loop.index0 == n else '') }}"><span>{{ loop.index }}</span>{{ title }}</li>{% endfor %}</ol>
+{% set id, title, subtitle = steps[n] %}
+<form class="card" method="post" style="max-width:720px"{% if id == "look" %} enctype="multipart/form-data"{% endif %}>{% include "_csrf.html" %}
+  {{ card_head({"site": "globe", "about": "info", "directus": "database", "look": "layout", "categories": "tag"}[id], title, subtitle) }}
+  <div class="card-body">
+  {% if id == "directus" %}
+    <div class="field"><label for="durl">Directus address</label><input id="durl" type="url" name="url" value="{{ directus_url }}" placeholder="https://cms.example.com"></div>
+    <div class="field"><label for="dtok">NewsPilot AI's Directus token</label><input id="dtok" type="password" name="token" autocomplete="off"><p class="help">{% if has_token %}<span class="pill ok">token saved</span> {% endif %}A static token of a Directus user only NewsPilot AI uses. Run <code>newspilot directus setup</code> first to add the layout (see docs/directus.md).</p></div>
+  {% elif id == "categories" %}
+    {% if existing %}<p class="help" style="margin-top:0">Already in Directus: {{ existing | join(", ") }}.</p>{% endif %}
+    {% if not connected %}<p class="notice bad" style="margin-top:0">Connect Directus first (the step before); you can also add categories later.</p>{% endif %}
+    <div class="field"><label for="cats">Your categories, one per line</label><textarea id="cats" name="categories" rows="7" placeholder="Politics: elections, government and policy&#10;Business: companies, jobs and the local economy&#10;Sport: local clubs and results"></textarea>
+    <p class="help">A name, then a colon and what belongs in it. Story ideas are matched to categories with the description.</p></div>
+  {% else %}{{ card_fields(v, palettes) }}{% endif %}
+  </div>
+  <div class="card-foot"><button class="small" name="go" value="finish_later" formnovalidate>Finish later</button><span class="rule"></span><button name="go" value="skip" formnovalidate>Skip</button><button class="primary" name="go" value="save">{{ "Save and finish" if n + 1 == steps | length else "Save and continue" }}</button></div>
+</form>
+{% endblock %}

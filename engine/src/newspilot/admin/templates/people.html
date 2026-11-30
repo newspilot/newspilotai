@@ -1,19 +1,21 @@
-{% extends "base.html" %}{% block title %}People{% endblock %}
+{% extends "base.html" %}{% from "_icons.html" import card_head %}{% from "_page.html" import head, save %}{% block title %}People{% endblock %}
 {% block main %}
-<h1>People</h1>
-<p class="help"><strong>Admins</strong> can change everything. <strong>Editors</strong> can see the status, decide story ideas, manage sources and choose authors.</p>
-<div class="card"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead><tbody>
-{% for u in team %}<tr><td>{{ u.name }}{% if not u.active %} <span class="tag">off</span>{% endif %}</td><td>{{ u.email }}</td>
-  <td><form method="post" class="row">{% include "_csrf.html" %}<input type="hidden" name="action" value="role"><input type="hidden" name="user" value="{{ u.id }}">
-    <select name="role" aria-label="Role for {{ u.name }}" style="max-width:120px"><option value="admin"{% if u.role == 'admin' %} selected{% endif %}>admin</option><option value="editor"{% if u.role == 'editor' %} selected{% endif %}>editor</option></select><button>Save</button></form></td>
+{{ head("People", "Admins can change everything. Editors see the dashboard, decide story ideas, manage feeds and choose authors.") }}
+<section class="card">{{ card_head("users", "Team", team | length ~ " people") }}<div class="card-body" style="padding-top:4px">
+<table><thead><tr><th>Name</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead><tbody>
+{% for u in team %}{% set f = "u-" ~ loop.index %}<tr><td><b>{{ u.name }}</b>{% if not u.active %} <span class="pill">off</span>{% endif %}<br><span class="help">{{ u.email }}</span></td>
+  <td><div class="row"><select name="role" form="{{ f }}" aria-label="Role for {{ u.name }}" style="max-width:130px"><option value="admin"{% if u.role == 'admin' %} selected{% endif %}>admin</option><option value="editor"{% if u.role == 'editor' %} selected{% endif %}>editor</option></select>
+    <form id="{{ f }}" method="post">{% include "_csrf.html" %}<input type="hidden" name="action" value="role"><input type="hidden" name="user" value="{{ u.id }}"><button class="small">Save</button></form></div></td>
   <td>{{ u.last_login_at.strftime('%Y-%m-%d') if u.last_login_at else 'never' }}</td>
-  <td>{% if u.id != signed.user_id %}<form method="post">{% include "_csrf.html" %}<input type="hidden" name="user" value="{{ u.id }}"><button class="{{ 'danger' if u.active else '' }}" name="action" value="{{ 'disable' if u.active else 'enable' }}">{{ 'Turn off' if u.active else 'Turn on' }}</button></form>{% endif %}</td></tr>
-{% endfor %}</tbody></table></div>
-<div class="card"><h2 style="margin-top:0">Add someone</h2>
-<form method="post">{% include "_csrf.html" %}<input type="hidden" name="action" value="add">
+  <td>{% if u.id != signed.user_id %}<form method="post">{% include "_csrf.html" %}<input type="hidden" name="user" value="{{ u.id }}"><button class="small {{ 'danger' if u.active else '' }}" name="action" value="{{ 'disable' if u.active else 'enable' }}">{{ 'Turn off' if u.active else 'Turn on' }}</button></form>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div></section>
+<form class="card" method="post" style="max-width:640px">{% include "_csrf.html" %}<input type="hidden" name="action" value="add">
+  {{ card_head("user", "Add someone", "Give them their first password privately; they can change it after signing in.") }}
+  <div class="card-body">
   <div class="field"><label for="nname">Name</label><input id="nname" type="text" name="name" required></div>
   <div class="field"><label for="nemail">Email</label><input id="nemail" type="email" name="email" required></div>
-  <div class="field"><label for="nrole">Role</label><select id="nrole" name="role" style="max-width:160px"><option value="editor">editor</option><option value="admin">admin</option></select></div>
-  <div class="field"><label for="npass">First password</label><input id="npass" type="password" name="password" minlength="{{ min_password }}" autocomplete="new-password" required><p class="help">At least {{ min_password }} characters. Give it to them privately; they can change it after signing in.</p></div>
-  <button class="primary">Add</button></form></div>
+  <div class="field"><label for="nrole">Role</label><select id="nrole" name="role"><option value="editor">editor</option><option value="admin">admin</option></select></div>
+  <div class="field"><label for="npass">First password</label><input id="npass" type="password" name="password" minlength="{{ min_password }}" autocomplete="new-password" required><p class="help">At least {{ min_password }} characters.</p></div>
+  </div>{{ save(saved, "add") }}
+</form>
 {% endblock %}

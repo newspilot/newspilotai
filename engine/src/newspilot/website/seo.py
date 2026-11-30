@@ -29,7 +29,22 @@ def organization(site) -> dict[str, Any]:
                            "name": site.publisher, "url": f"{site.base_url}/"}  # fmt: skip
     if site.logo:
         org["logo"] = {"@type": "ImageObject", "url": image_url(site, site.logo, 640)}
+    if getattr(site, "about", ""):
+        org["description"] = " ".join(site.about.split())[:500]
+    contact = getattr(site, "contact", "")
+    if contact and "@" in contact and " " not in contact:
+        org["email"] = contact
+    elif contact.startswith("https://"):
+        org["contactPoint"] = {"@type": "ContactPoint", "url": contact}
+    if getattr(site, "about", ""):
+        org["publishingPrinciples"] = f"{site.base_url}/about"
     return org
+
+
+def about_page(site) -> dict[str, Any]:
+    page = {"@type": "AboutPage", "url": f"{site.base_url}/about", "name": f"About {site.name}",
+            "about": {"@id": f"{site.base_url}/#publisher"}}  # fmt: skip
+    return graph(organization(site), page, breadcrumbs(site, [("About", "/about")]))
 
 
 def website(site) -> dict[str, Any]:
@@ -198,5 +213,7 @@ def llms_txt(site, items: list[Summary], sections: list[Section], pages: list[di
         lines += ["## About", ""]
         lines += [f"- [{p['title']}]({site.base_url}/legal/{p['slug']})" for p in pages]
         lines.append("")
+    if getattr(site, "about", ""):
+        lines += ["## About the publisher", "", " ".join(site.about.split()), f"{site.base_url}/about", ""]
     lines += [f"Feed: {site.base_url}/feed.xml", ""]
     return "\n".join(lines)

@@ -15,7 +15,7 @@ from typing import Any
 
 from newspilot.llm.stages import MODEL_ID, STAGES
 
-KINDS = ("int", "bool", "text", "int_map", "model")
+KINDS = ("int", "bool", "text", "choice", "int_map", "model")
 # site: the site owner sees and changes it. operator: whoever runs the installation (on a self-hosted install that is
 # the site owner too; on the hosted service it is NewsPilot AI, and customers do not see it).
 SCOPES = ("site", "operator")
@@ -45,6 +45,8 @@ class SettingDef:
     # Shown in the admin panel. A few settings are left out on purpose (the site owner chose a short panel); they keep
     # their defaults and can still be changed with `newspilot setting set`.
     panel: bool = True
+    # For choice settings: (value, label) pairs.
+    choices: tuple[tuple[str, str], ...] = ()
     # For text settings: a regular expression the whole value must match, and how to describe it in an error.
     pattern: str | None = None
     pattern_hint: str = ""
@@ -68,6 +70,11 @@ class SettingDef:
             if text in ("0", "false", "no"):
                 return False
             raise InvalidSettingError(f"{self.key}: expected yes or no, got {value!r}")
+        if self.kind == "choice":
+            text = str(value).strip()
+            if text not in {v for v, _ in self.choices}:
+                raise InvalidSettingError(f"{self.key}: choose one of {', '.join(v for v, _ in self.choices)}")
+            return text
         if self.kind == "text":
             text = str(value).strip()
             if self.pattern and not re.fullmatch(self.pattern, text):
@@ -400,6 +407,26 @@ _DEFS += [
         label="Send story ideas to Slack every … minutes",
         help="Empty sends each idea as soon as it is scored. A number sends them together, at most once in that many "
         "minutes, so editors can look at a batch at a time.",
+    ),
+    SettingDef(
+        key="site.about",
+        kind="text",
+        default="",
+        maximum=3000,
+        group="site",
+        label="About the site: what it is for",
+        help="A few sentences for readers: why the site exists, who is behind it and what it promises. Shown on the "
+        "website's About page and given to search engines as the publisher's description.",
+    ),
+    SettingDef(
+        key="website.font",
+        kind="choice",
+        default="mixed",
+        group="website",
+        label="Font style",
+        help="Classic: serif headlines and text, like a newspaper. Modern: clean sans-serif everywhere. Mixed: "
+        "sans-serif headlines with serif text, easy to read at length.",
+        choices=(("classic", "Classic (serif)"), ("modern", "Modern (sans-serif)"), ("mixed", "Mixed")),
     ),
     SettingDef(
         key="website.logo",
