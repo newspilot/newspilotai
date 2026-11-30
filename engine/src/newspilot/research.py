@@ -135,6 +135,13 @@ def run_for_lead(
             raise ResearchError(f"lead {lead_id} not found")
         if row.status not in ("approved", "drafting"):
             raise ResearchError(f"research runs for approved leads; this one is {row.status}")
+        refreshing = row.kind == "refresh"
+    if refreshing:
+        from newspilot import refresh
+
+        return refresh.research(sessions, ctx, lead_id, search=search)
+    with tenant_session(sessions, ctx) as s:
+        row = s.get(Lead, lead_id)
         lead = {
             "id": row.id,
             "source_url": row.source_url,
@@ -199,6 +206,13 @@ def run_for_lead(
     note = "; ".join([why, *notes])
     found = [original, *others]
 
+    store(sessions, ctx, lead_id, found, status, note, len(full_others) + (1 if original.words else 0))
+    return ResearchResult(lead_id, status, note, found)
+
+
+def store(sessions, ctx: TenantContext, lead_id: uuid.UUID, found: list[Found], status: str, note: str,
+          readable: int) -> None:  # fmt: skip
+    """Replace the lead's research with these sources, and record the outcome."""
     with tenant_session(sessions, ctx) as s:
         s.execute(delete(ResearchSource).where(ResearchSource.lead_id == lead_id))
         for f in found:
@@ -231,10 +245,9 @@ def run_for_lead(
             details={
                 "status": status,
                 "sources": len(found),
-                "readable": len(full_others) + (1 if original.words else 0),
+                "readable": readable,
             },
         )
-    return ResearchResult(lead_id, status, note, found)
 
 
 def pack(session: Session, lead_id: uuid.UUID) -> list[ResearchSource]:
