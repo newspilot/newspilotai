@@ -135,3 +135,17 @@ internal machines. If you host Directus next to the engine on a private network 
 ```bash
 export NEWSPILOT_ALLOW_PRIVATE_CMS=1
 ```
+
+## Directus versions and licences
+
+Directus 12 is licensed under the Monospace Sustainable Core License. On a self-hosted Directus without a licence
+key (the "Core" tier):
+
+- **At most 3 people can sign in to the Directus app.** NewsPilot AI's own user does not count: it only uses the API.
+  A newsroom with more editors needs a Directus licence, or Directus's free Open Innovation Grant if it qualifies.
+- **Custom permission rules are switched off** (for example "only items where …", or a limited field list).
+  NewsPilot AI's own user needs none: its role gives whole collections (see step 3 above).
+- Branding works: the project name, logo, colours and the sign-in page's background and note can all be your own.
+
+See Directus's [licensing overview](https://directus.com/docs/licensing/overview) and
+[pricing](https://directus.com/pricing) for the current terms.

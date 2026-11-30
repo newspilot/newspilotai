@@ -3,6 +3,12 @@
 All notable changes to NewsPilot AI. Versions follow [semantic versioning](https://semver.org); while the version is
 0.x, a minor version may include breaking changes, and they are listed here.
 
+## 0.1.1
+
+- The Directus guide explains the limits of a self-hosted Directus 12 without a licence: at most 3 people in the app,
+  and no custom permission rules (NewsPilot AI's own user needs neither).
+- Fixed a newsletter test that failed about one time in sixteen.
+
 ## 0.1.0
 
 The first public release: the whole engine for running a news site on your own server, with a person approving what
