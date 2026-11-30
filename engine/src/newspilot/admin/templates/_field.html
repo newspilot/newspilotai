@@ -1,0 +1,16 @@
+{%- macro field(d, value) -%}
+<div class="field">
+  {% if d.kind == "bool" %}
+  <input type="hidden" name="{{ d.key }}" value="0">
+  <label><input type="checkbox" name="{{ d.key }}" value="1"{% if value %} checked{% endif %}> {{ d.label }}</label>
+  {% elif d.kind == "int" %}
+  <label for="{{ d.key }}">{{ d.label }}</label>
+  <input id="{{ d.key }}" type="number" name="{{ d.key }}" value="{{ '' if value is none else value }}"{% if d.minimum is not none %} min="{{ d.minimum }}"{% endif %}{% if d.maximum is not none %} max="{{ d.maximum }}"{% endif %} style="max-width:180px">
+  {% elif d.maximum and d.maximum > 300 %}
+  <label for="{{ d.key }}">{{ d.label }}</label><textarea id="{{ d.key }}" name="{{ d.key }}" maxlength="{{ d.maximum }}">{{ value or '' }}</textarea>
+  {% else %}
+  <label for="{{ d.key }}">{{ d.label }}</label><input id="{{ d.key }}" type="text" name="{{ d.key }}" value="{{ value or '' }}"{% if d.maximum %} maxlength="{{ d.maximum }}"{% endif %}>
+  {% endif %}
+  <p class="help">{{ d.help }}</p>
+</div>
+{%- endmacro %}

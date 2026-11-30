@@ -15,7 +15,9 @@ Each phase ends with an evidence gate: the next phase starts only once the previ
 - Licensed-image pipeline with stored provenance, labelled AI illustrations and a backfill (done)
 - Publishing: a Directus connector with one global layout, authors and bylines, and approval by publishing in
   Directus (done); a built-in simple website that shows Directus's published articles (done)
-- A simple admin panel for review and settings, with Slack and email notifications
+- A simple admin panel: status, story ideas, sources, categories and authors, settings, connections, AI keys and
+  models, and people with their own accounts (done)
+- Internal links in new articles and backlinks from older ones, and IndexNow pings (done)
 - An evaluation suite: frozen source items with deterministic checks and an LLM judge, run on every prompt or
   model change
 

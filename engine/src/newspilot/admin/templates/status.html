@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Status{% endblock %}
+{% block main %}
+<h1>{{ tenant.name }}</h1>
+{% if problems %}<div class="card"><h2 style="margin-top:0">Needs attention</h2><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+<div class="card"><h2 style="margin-top:0">Now</h2>
+<table>{% for label, n in numbers %}<tr><td>{{ label }}</td><td><strong>{{ n }}</strong></td></tr>{% endfor %}</table></div>
+<div class="card"><h2 style="margin-top:0">The worker</h2>
+{% if sched and sched.last_run_at %}<p>Last pass: <time datetime="{{ sched.last_run_at.isoformat() }}">{{ sched.last_run_at.strftime('%Y-%m-%d %H:%M') }} UTC</time></p>
+<p class="muted">{{ sched.last_run_note }}</p>{% else %}<p>The worker has not run for this site yet. Start it with <code>newspilot worker run</code>.</p>{% endif %}
+</div>
+{% endblock %}

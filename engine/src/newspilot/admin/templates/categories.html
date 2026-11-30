@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}Categories and authors{% endblock %}
+{% block main %}
+<h1>Categories and authors</h1>
+<p class="help">Categories and authors come from Directus (read every 15 minutes). Several categories can share one author.</p>
+<div class="card"><h2 style="margin-top:0">Default author</h2>
+{% if authors %}<form method="post" class="row">{% include "_csrf.html" %}<input type="hidden" name="action" value="default_author">
+  <label class="skip" for="default">Default author</label><select id="default" name="author" style="max-width:320px">{% for a in authors %}<option value="{{ a.slug or a.external_id }}"{% if a.is_default %} selected{% endif %}>{{ a.name }}{% if a.is_demo %} (demo: rename it in Directus){% endif %}</option>{% endfor %}</select>
+  <button class="primary">Save</button></form>
+<p class="help">Used for categories without their own author.</p>
+{% else %}<p>No authors yet. Add real people in Directus (collection "author").</p>{% endif %}
+</div>
+<div class="card"><h2 style="margin-top:0">Categories</h2>
+<table><thead><tr><th>Category</th><th>Author</th>{% if signed.is_admin %}<th>Final approval</th>{% endif %}<th></th></tr></thead><tbody>
+{% for c in categories %}{% set f = "cat-" ~ loop.index %}<tr>
+  <td>{{ c.name }}</td>
+  <td><select name="author" form="{{ f }}" aria-label="Author for {{ c.name }}"><option value="">The default author</option>{% for a in authors %}<option value="{{ a.slug or a.external_id }}"{% if c.author_id == a.id %} selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></td>
+  {% if signed.is_admin %}<td><select name="mode" form="{{ f }}" aria-label="Final approval for {{ c.name }}">
+    <option value="site"{% if not c.publish_mode %} selected{% endif %}>As the site ({{ "a person" if site_mode == "human" else "auto" }})</option>
+    <option value="human"{% if c.publish_mode == "human" %} selected{% endif %}>A person</option>
+    <option value="auto"{% if c.publish_mode == "auto" %} selected{% endif %}>Auto-publish</option></select></td>{% endif %}
+  <td><form id="{{ f }}" method="post">{% include "_csrf.html" %}<input type="hidden" name="action" value="category"><input type="hidden" name="category" value="{{ c.slug }}"><button>Save</button></form></td></tr>
+{% else %}<tr><td colspan="4">No categories yet. Add them in Directus (collection "Categories").</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

@@ -19,6 +19,7 @@ Safety:
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import hmac
 import logging
@@ -285,7 +286,7 @@ def post_new_ideas(
             )
         )
         cats = categories.all_active(s)
-        messages = [(lead.id, *idea_message(lead, cats)) for lead in new]
+        messages = [(lead.id, *idea_message(lead, cats)) for lead in new] if _batch_due(s) else []
         stale = s.execute(
             select(LeadNotice.id, LeadNotice.channel, LeadNotice.message_ref)
             .join(Lead, Lead.id == LeadNotice.lead_id)
@@ -325,6 +326,15 @@ def post_new_ideas(
         _cleared(sessions, ctx, notice_id)
         out.cleared += 1
     return out
+
+
+def _batch_due(s: Session) -> bool:
+    """With slack.post_every_minutes set, ideas go out together, at most once in that many minutes."""
+    every = settings.get(s, "slack.post_every_minutes")
+    if not every:
+        return True
+    last = s.scalar(select(func.max(LeadNotice.posted_at)).where(LeadNotice.via == "slack"))
+    return last is None or s.scalar(select(func.now())) - last >= dt.timedelta(minutes=int(every))
 
 
 def _failed(sessions, ctx, e: SlackError, store: SecretStore | None, out: PostResult) -> None:

@@ -21,6 +21,7 @@ Rules (the database enforces the most important ones as well, see migration 0002
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Mapping
 
@@ -328,9 +329,10 @@ def mark_published(session: Session, article_id: uuid.UUID, *, override_limits: 
             target_id=str(article.id),
             details={"limit": limit.reason},
         )
-    decisions = set(
-        session.scalars(select(Approval.decision).where(Approval.revision_id == article.current_revision_id))
-    )
+    decisions = {
+        a.carries if a.decision == "links_added" else a.decision
+        for a in session.scalars(select(Approval).where(Approval.revision_id == article.current_revision_id))
+    }
     # What readers are told depends on how this exact text was approved. A person's approval wins.
     article.disclosure = "human_reviewed" if "approved" in decisions else "not_human_reviewed"
     article.status = "published"
@@ -347,6 +349,75 @@ def mark_published(session: Session, article_id: uuid.UUID, *, override_limits: 
         details={"revision_id": str(article.published_revision_id), "disclosure": article.disclosure},
     )
     return article
+
+
+_ANCHOR = re.compile(r"<a\s[^>]*?href\s*=\s*\"([^\"]*)\"[^>]*>", re.I)
+_LINK_TAG = re.compile(r"</?a(\s[^>]*)?>", re.I)
+
+
+def text_without_links(html: str | None) -> str:
+    """The same as the database's newspilot_text_without_links(): the text with link tags removed."""
+    return _LINK_TAG.sub("", html or "")
+
+
+def add_link_revision(session: Session, article_id: uuid.UUID, body_html: str, *, allowed) -> ArticleRevision:
+    """The system adds links to the site's own articles, and nothing else: the one change that does not need a new
+    review. allowed(url) says which links may be added (the site's own article addresses).
+
+    - In draft, held or review: a new revision, as usual (no approval to keep).
+    - Approved or live: a new revision with a "links_added" decision that carries the existing approval forward. A
+      live article stays live with the new revision and its reader label unchanged. The database checks again that
+      the words are identical apart from link tags.
+    """
+    ctx = current_context(session)
+    if is_human(ctx.actor):
+        raise WorkflowError("people change articles with a new revision and approval, not with add_link_revision")
+    article = _article(session, article_id)
+    rev = session.get(ArticleRevision, article.current_revision_id)
+    if text_without_links(body_html) != text_without_links(rev.body_html):
+        raise WorkflowError("only links may change")
+    before = _ANCHOR.findall(rev.body_html)
+    added = list(_ANCHOR.findall(body_html))
+    for href in before:
+        if href in added:
+            added.remove(href)
+    if not added:
+        raise WorkflowError("no link was added")
+    if len(_ANCHOR.findall(body_html)) != len(before) + len(added) or not all(allowed(h) for h in added):
+        raise WorkflowError("only links to the site's own articles may be added, and none removed")
+    if article.status in ("draft", "held", "in_review"):
+        new = _add_revision(session, article, title=rev.title, standfirst=rev.standfirst, body_html=body_html,
+                            origin="internal_links")  # fmt: skip
+    elif article.status in ("approved", "published"):
+        latest = session.scalars(
+            select(Approval).where(Approval.revision_id == rev.id).order_by(Approval.decided_at.desc()).limit(1)
+        ).first()
+        carries = latest and (latest.carries if latest.decision == "links_added" else latest.decision)
+        if carries not in ("approved", "auto_approved"):
+            raise WorkflowError("the current text is not approved")
+        new = _add_revision(session, article, title=rev.title, standfirst=rev.standfirst, body_html=body_html,
+                            origin="internal_links")  # fmt: skip
+        session.add(
+            Approval(
+                tenant_id=ctx.tenant_id, article_id=article.id, revision_id=new.id, content_hash=new.content_hash,
+                decision="links_added", approver=ctx.actor, checklist=dict(latest.checklist),
+                note="links to the site's own articles added; the words are unchanged",
+                carried_from=latest.id, carries=carries,
+            )
+        )  # fmt: skip
+        session.flush()
+        article.approved_revision_id = new.id
+        if article.status == "published":
+            article.published_revision_id = new.id
+            article.last_published_at = func.now()
+    else:
+        raise WorkflowError(f"cannot add links to an article that is {article.status}")
+    _touch(article)
+    session.flush()
+    session.refresh(new)
+    audit.record(session, "article.links_added", target_type="article", target_id=str(article.id),
+                 details={"revision": new.number, "links": added})  # fmt: skip
+    return new
 
 
 def unpublish(session: Session, article_id: uuid.UUID, reason: str) -> Article:

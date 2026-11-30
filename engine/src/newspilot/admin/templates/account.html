@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Your account{% endblock %}
+{% block main %}
+<h1>Your account</h1>
+<div class="card"><p>{{ signed.name }} · {{ signed.email }} · {{ signed.role }}</p>
+<form method="post">{% include "_csrf.html" %}
+  <div class="field"><label for="cur">Current password</label><input id="cur" type="password" name="current" autocomplete="current-password" required></div>
+  <div class="field"><label for="new">New password</label><input id="new" type="password" name="new" minlength="{{ min_password }}" autocomplete="new-password" required><p class="help">At least {{ min_password }} characters. You will be signed out everywhere and can sign in again with it.</p></div>
+  <button class="primary">Change password</button></form></div>
+{% endblock %}

@@ -23,7 +23,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from newspilot import directus, settings
+from newspilot import directus, indexnow, settings
 from newspilot.db.models import Tenant
 from newspilot.tenancy import TenantContext, tenant_for_domain, tenant_id_for_slug, tenant_session
 from newspilot.website import seo
@@ -265,6 +265,13 @@ def create_routes(sessions: sessionmaker[Session], *, client_factory=None, store
         c = site.content
         return text(seo.llms_txt(site, c.index(), c.sections(), c.pages()), "text/plain; charset=utf-8")
 
+    def indexnow_key(request, site):
+        with tenant_session(sessions, TenantContext(site.tenant_id, actor="system:website")) as s:
+            key = indexnow.code(s, create=False)
+        if not key or request.path_params["key"] != key:
+            return not_found(site)
+        return text(key, "text/plain")
+
     def media(request, site):
         file_id = request.path_params["file"].lower()
         raw = request.query_params.get("w", "")
@@ -280,7 +287,8 @@ def create_routes(sessions: sessionmaker[Session], *, client_factory=None, store
 
     routes = [
         ("/robots.txt", robots), ("/sitemap.xml", sitemap), ("/news-sitemap.xml", news_sitemap),
-        ("/feed.xml", feed), ("/llms.txt", llms), ("/media/{file}", media), ("/search", search),
+        ("/feed.xml", feed), ("/llms.txt", llms),
+        ("/{key}.txt", indexnow_key), ("/media/{file}", media), ("/search", search),
         ("/author/{slug}", author), ("/tag/{slug}", tag), ("/legal/{slug}", legal), ("/article/{slug}", article),
         ("/", home), ("/{section}/", section), ("/{section}", section_slash), ("/{section}/{slug}", article),
     ]  # fmt: skip

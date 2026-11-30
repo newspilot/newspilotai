@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_field.html" import field %}{% block title %}Settings{% endblock %}
+{% block main %}
+<h1>Settings</h1>
+<form method="post">{% include "_csrf.html" %}
+{% for title, items in sections %}
+<div class="card"><h2 style="margin-top:0">{{ title }}</h2>
+  {% if title == "Publishing" %}
+  <div class="field"><label for="publish_mode">Who approves final articles</label>
+    <select id="publish_mode" name="publish_mode" style="max-width:320px">
+      <option value="human"{% if mode == "human" %} selected{% endif %}>A person, in Directus (recommended)</option>
+      <option value="auto"{% if mode == "auto" %} selected{% endif %}>Auto-publish after every check passes</option>
+    </select>
+    <p class="help">For the whole site. A category can differ (Categories and authors). Auto-published articles are labelled "not reviewed by an editor", and a person still approves each story idea.</p></div>
+  {% endif %}
+  {% for d, value in items %}{{ field(d, value) }}{% endfor %}
+</div>
+{% endfor %}
+<button class="primary">Save settings</button>
+</form>
+{% endblock %}

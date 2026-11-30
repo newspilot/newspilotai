@@ -158,8 +158,8 @@ LEAD_STATUSES = ("new", "shortlisted", "skipped", "approved", "drafting", "draft
 PUBLISH_MODES = ("human", "auto")
 DISCLOSURES = ("pending", "human_reviewed", "not_human_reviewed")
 ARTICLE_STATUSES = ("draft", "held", "in_review", "approved", "rejected", "published", "unpublished")
-REVISION_ORIGINS = ("draft", "humanize", "quality_fix", "regenerate", "human_edit", "import")
-DECISIONS = ("approved", "auto_approved", "rejected", "changes_requested")
+REVISION_ORIGINS = ("draft", "humanize", "quality_fix", "regenerate", "human_edit", "import", "internal_links")
+DECISIONS = ("approved", "auto_approved", "rejected", "changes_requested", "links_added")
 
 
 class Category(Base):
@@ -284,6 +284,9 @@ class Approval(Base):
     approver: Mapped[str] = mapped_column(Text, nullable=False)
     checklist: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     note: Mapped[str | None] = mapped_column(Text)
+    # For "links_added" (migration 0015): the approval carried forward, and its decision.
+    carried_from: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("approvals.id"))
+    carries: Mapped[str | None] = mapped_column(String(20))
     decided_at: Mapped[dt.datetime] = _now()
 
 
@@ -426,6 +429,7 @@ class TenantSchedule(Base):
     last_run_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     last_run_note: Mapped[str | None] = mapped_column(Text)
     last_cms_sync_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    last_indexnow_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class LeadNotice(Base):
@@ -519,3 +523,57 @@ class ArticleImageState(Base):
     note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[dt.datetime] = _now()
     updated_at: Mapped[dt.datetime] = _now()
+
+
+class ArticleLink(Base):
+    """An internal link the engine added: forward (in a new article) or backlink (from an older one to a new one)."""
+
+    __tablename__ = "article_links"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    from_article: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("articles.id"), nullable=False)
+    to_article: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("articles.id"), nullable=False)
+    anchor: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    revision_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    created_at: Mapped[dt.datetime] = _now()
+
+
+class ArticleLinkState(Base):
+    __tablename__ = "article_link_state"
+
+    article_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("articles.id"), primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    forward_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    backlinks_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PanelUser(Base):
+    """Someone who can sign in to a site's admin panel. Only a scrypt hash of the password is stored."""
+
+    __tablename__ = "panel_users"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    email: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    role: Mapped[str] = mapped_column(String(8), nullable=False)
+    active: Mapped[bool] = mapped_column(nullable=False, server_default="true")
+    last_login_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[dt.datetime] = _now()
+    updated_at: Mapped[dt.datetime] = _now()
+
+
+class PanelSession(Base):
+    """A signed-in browser. Only a hash of the session token is stored."""
+
+    __tablename__ = "panel_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("panel_users.id"), nullable=False)
+    csrf: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[dt.datetime] = _now()

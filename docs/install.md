@@ -106,6 +106,12 @@ The same web process serves the site's website once it has a domain ([`website.m
 newspilot tenant domain my-site news.example.com
 ```
 
+The admin panel is at `/admin` on that address. Create its first admin ([`admin.md`](admin.md)):
+
+```bash
+newspilot user add my-site you@example.com "Your Name" --role admin
+```
+
 ## A development database with Docker
 
 `deploy/dev/docker-compose.yml` starts PostgreSQL with both roles already created:

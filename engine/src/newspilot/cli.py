@@ -4,6 +4,10 @@
   newspilot db upgrade                          run migrations (as NEWSPILOT_MIGRATION_DATABASE_URL)
   newspilot tenant create SLUG "Name"           add a publication
   newspilot tenant list                         list active publications
+  newspilot user add SLUG EMAIL "Name" [--role admin|editor]   someone who can sign in to /admin (password asked)
+  newspilot user list SLUG                      who can sign in to the admin panel
+  newspilot user password SLUG EMAIL            set a new password (asked); signs them out everywhere
+  newspilot user disable|enable SLUG EMAIL
   newspilot tenant domain SLUG DOMAIN           the built-in website's address, for example news.example.com
   newspilot secret new-master-key               print a new value for NEWSPILOT_MASTER_KEY
   newspilot secret set SLUG NAME                store a secret; the value is read from standard input
@@ -180,6 +184,18 @@ def main(argv: list[str] | None = None) -> int:
     w_run.add_argument("--tick", type=float, default=60.0, help="seconds between passes (default 60)")
     worker_cmd.add_parser("once", help="one pass").add_argument("slug", nargs="?")
 
+    user_cmd = sub.add_parser("user").add_subparsers(dest="cmd", required=True)
+    u_add = user_cmd.add_parser("add", help="add someone who can sign in to the admin panel")
+    u_add.add_argument("slug")
+    u_add.add_argument("email")
+    u_add.add_argument("name")
+    u_add.add_argument("--role", choices=["admin", "editor"], default="admin")
+    user_cmd.add_parser("list", help="list the admin panel's people").add_argument("slug")
+    for name in ("password", "disable", "enable"):
+        u = user_cmd.add_parser(name)
+        u.add_argument("slug")
+        u.add_argument("email")
+
     serve = sub.add_parser("serve", help="run the web process (Slack button clicks)")
     serve.add_argument("--host", default="0.0.0.0", help="address to listen on (default 0.0.0.0)")  # noqa: S104
     serve.add_argument("--port", type=int, default=8000, help="port (default 8000)")
@@ -285,6 +301,8 @@ def main(argv: list[str] | None = None) -> int:
         _research_command(args)
     elif args.group == "worker":
         _worker_command(args)
+    elif args.group == "user":
+        _user_command(args)
     elif args.group == "serve":
         import logging
 
@@ -335,6 +353,38 @@ def main(argv: list[str] | None = None) -> int:
         for note in r.notes:
             print(f"  {note}")
     return 0
+
+
+def _user_command(args) -> None:
+    from sqlalchemy import select
+
+    from newspilot.admin import auth
+    from newspilot.db import PanelUser
+
+    sessions = _sessions()
+    ctx = _context(sessions, args.slug)
+    try:
+        if args.cmd == "add":
+            password = _read_secret(f"{args.email}'s password (at least {auth.MIN_PASSWORD} characters)")
+            with tenant_session(sessions, ctx) as s:
+                user = auth.add_user(s, args.email, args.name, password, args.role)
+                print(f"added {user.email} ({user.role}); they can sign in at /admin on the site's address")
+            return
+        with tenant_session(sessions, ctx) as s:
+            if args.cmd == "list":
+                for u in s.scalars(select(PanelUser).order_by(PanelUser.email)):
+                    print(f"{u.email}\t{u.name}\t{u.role}\t{'active' if u.active else 'off'}")
+                return
+            user = s.scalars(select(PanelUser).where(PanelUser.email == auth.normalize_email(args.email))).first()
+            if user is None:
+                raise SystemExit(f"no one with the email {args.email}")
+            if args.cmd == "password":
+                auth.set_password(s, user.id, _read_secret("the new password"))
+            else:
+                auth.set_active(s, user.id, args.cmd == "enable")
+            print(f"{user.email}: {args.cmd} done")
+    except auth.AuthError as e:
+        raise SystemExit(str(e)) from e
 
 
 def _publishing_command(args) -> None:
