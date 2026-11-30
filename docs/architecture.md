@@ -199,6 +199,15 @@ its address (`newspilot.refresh`). Nothing is refreshed on a schedule.
   sources, and in human mode a Directus content version that an editor promotes. A refresh never becomes a new
   article.
 
+## The newsletter
+
+An optional daily or weekly email of newly published articles (`newspilot.newsletter`;
+[newsletter.md](newsletter.md) has the setup). Readers sign up on the website and confirm by email (double opt-in);
+every email has a one-click unsubscribe (RFC 8058). The worker sends it through the site's own SMTP server, at the
+chosen time in the site's time zone. It lists only what the website shows, from Directus, with the same "not
+reviewed" label. Each period is sent once, and an interrupted send carries on without duplicates. Admins can
+preview and skip the next one in the panel.
+
 ## Slack approvals
 
 Editors approve story ideas in Slack ([`slack.md`](slack.md) has the setup). The worker posts each shortlisted

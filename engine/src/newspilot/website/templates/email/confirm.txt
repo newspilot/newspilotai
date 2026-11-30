@@ -1,0 +1,8 @@
+{#- SPDX-License-Identifier: AGPL-3.0-only -#}
+Please confirm that you want the {{ site.name }} newsletter:
+
+{{ confirm }}
+
+The link works for {{ days }} days. If you did not sign up, ignore this email: you will not be sent anything.
+
+{{ site.publisher }} · {{ site.base }}

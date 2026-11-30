@@ -7,9 +7,12 @@ publishing modes, connections, AI keys and models, and people. Pages are plain H
 
 from __future__ import annotations
 
+import csv
 import datetime as dt
+import io
 import logging
 import os
+import smtplib
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -31,6 +34,7 @@ from newspilot import (
     config,
     directus,
     leads,
+    newsletter,
     publish_mode,
     refresh,
     settings,
@@ -44,6 +48,8 @@ from newspilot.db.models import (
     Author,
     Category,
     Lead,
+    NewsletterIssue,
+    NewsletterSubscriber,
     PanelUser,
     Tenant,
     TenantSchedule,
@@ -60,6 +66,7 @@ from newspilot.tenancy import TenantContext, tenant_for_domain, tenant_id_for_sl
 LOG = logging.getLogger("newspilot.admin")
 COOKIE = "np_admin"
 MAX_FORM_BYTES = 256 * 1024
+SUBSCRIBERS_SHOWN = 200
 HEADERS = {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
@@ -127,7 +134,13 @@ SETTINGS_PAGES: dict[str, tuple[str, str, tuple[Card, ...]]] = {
              ("schedule.scout_minutes", "scout.max_age_hours")),
     )),
 }  # fmt: skip
-ON_OTHER_PAGES = {"directus.url", "slack.channel"}
+NEWSLETTER_CARD = Card("newsletter", "Newsletter", "A digest of your new articles for readers who signed up on your "
+                       "website.", "mail", ("newsletter.enabled", "newsletter.frequency", "newsletter.day",
+                                            "newsletter.time", "newsletter.max_articles"))  # fmt: skip
+SMTP_CARD = Card("smtp", "Email (SMTP)", "Sends the newsletter and its confirmation emails, through your own email "
+                 "provider.", "mail", ("smtp.host", "smtp.port", "smtp.security", "smtp.username",
+                                       "smtp.from_address"))  # fmt: skip
+ON_OTHER_PAGES = {"directus.url", "slack.channel", *NEWSLETTER_CARD.keys, *SMTP_CARD.keys}
 KEY_PROVIDERS = [("openrouter", "OpenRouter", "Runs every AI step: writing, checking, scoring and images."),
                  ("exa", "Exa", "Finds other coverage of a story for research.")]  # fmt: skip
 # (group, [(path, label, icon, admins only)])
@@ -135,6 +148,7 @@ NAV = [
     (None, [("/admin", "Dashboard", "grid", False), ("/admin/ideas", "Story ideas", "inbox", False)]),
     ("Content", [("/admin/publishing", "Publishing", "send", True), ("/admin/sources", "Feeds & outlets", "rss", False),
                  ("/admin/refresh", "Refresh an article", "refresh", False),
+                 ("/admin/newsletter", "Newsletter", "mail", True),
                  ("/admin/categories", "Categories & authors", "tag", False)]),
     ("Setup", [("/admin/site", "Site & website", "globe", True), ("/admin/connections", "Connections", "plug", True),
                ("/admin/keys", "AI & keys", "key", True), ("/admin/models", "Models", "cpu", True),
@@ -180,7 +194,9 @@ def _store(store) -> SecretStore:
     return store or SecretStore(LocalKeyProvider.from_env())
 
 
-def create_routes(sessions: sessionmaker[Session], *, store=None, slack_factory=None, cms_factory=None) -> list[Route]:
+def create_routes(
+    sessions: sessionmaker[Session], *, store=None, slack_factory=None, cms_factory=None, mailer=None
+) -> list[Route]:
     def tenant_for(request: Request) -> uuid.UUID | None:
         host = (request.headers.get("host") or "").split(":", 1)[0].strip().lower().rstrip(".")
         tenant_id = tenant_for_domain(sessions, host) if host else None
@@ -384,6 +400,56 @@ def create_routes(sessions: sessionmaker[Session], *, store=None, slack_factory=
         for row in rows:
             row["asked_by"] = names.get(row["asked_by"], row["asked_by"])
         return render("refresh.html", request, signed, error=error, refreshes=rows, domain=domain)
+
+    # ── the newsletter ──────────────────────────────────────────────────────────────────────────────────────
+
+    def newsletter_page(request, ctx, signed, form, error=None):
+        if form:
+            action = one(form, "action")
+            with tenant_session(sessions, ctx) as s:
+                if action == "settings":
+                    save_card(s, ctx, NEWSLETTER_CARD, form)
+                elif action == "skip":
+                    nxt = newsletter.next_send(s)
+                    if nxt is None or nxt[0] != one(form, "period"):
+                        raise Refused("That newsletter is no longer the next one. Reload the page.")
+                    newsletter.skip(s, *nxt)
+                elif action == "remove":
+                    newsletter.remove(s, uuid.UUID(one(form, "subscriber")))
+                else:
+                    raise Refused("Unknown action.")
+            return done(request, action)
+        shown = newsletter.preview(sessions, ctx, client_factory=cms_factory, store=store)
+        with tenant_session(sessions, ctx) as s:
+            card = card_values(s, ctx, NEWSLETTER_CARD)
+            numbers = newsletter.counts(s)
+            people = [
+                (r.id, r.email, r.status, r.created_at, r.confirmed_at)
+                for r in s.scalars(
+                    select(NewsletterSubscriber)
+                    .order_by(NewsletterSubscriber.created_at.desc())
+                    .limit(SUBSCRIBERS_SHOWN)
+                )
+            ]
+            issues = list(s.scalars(select(NewsletterIssue).order_by(NewsletterIssue.created_at.desc()).limit(10)))
+            for issue in issues:
+                s.expunge(issue)
+            enabled = settings.get(s, "newsletter.enabled")
+        return render("newsletter.html", request, signed, error=error, card=card, preview=shown, counts=numbers,
+                      people=people, issues=issues, enabled=enabled, shown_max=SUBSCRIBERS_SHOWN)  # fmt: skip
+
+    def subscribers_csv(request, ctx, signed, form, error=None):
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(["email", "status", "signed_up", "confirmed", "unsubscribed"])
+        with tenant_session(sessions, ctx) as s:
+            for r in s.scalars(select(NewsletterSubscriber).order_by(NewsletterSubscriber.created_at)):
+                email = "'" + r.email if r.email[:1] in "=+-@" else r.email  # never a spreadsheet formula
+                writer.writerow([email, r.status, *(v.isoformat() if v else "" for v in
+                                                    (r.created_at, r.confirmed_at, r.unsubscribed_at))])  # fmt: skip
+            audit.record(s, "newsletter.exported", target_type="newsletter", target_id="subscribers")
+        download = {"Content-Disposition": 'attachment; filename="subscribers.csv"', "Cache-Control": "no-store"}
+        return Response(out.getvalue(), media_type="text/csv; charset=utf-8", headers={**HEADERS, **download})
 
     # ── settings pages (cards) ──────────────────────────────────────────────────────────────────────────────
 
@@ -614,15 +680,25 @@ def create_routes(sessions: sessionmaker[Session], *, store=None, slack_factory=
                     for field, name in (("bot_token", slack.BOT_KEY_NAME), ("signing", slack.SIGNING_KEY_NAME)):
                         if one(form, field):
                             _store(store).put(s, name, one(form, field))
+                elif action == "smtp":
+                    save_card(s, ctx, SMTP_CARD, form)
+                    if one(form, "password"):
+                        _store(store).put(s, newsletter.SMTP_KEY_NAME, one(form, "password"))
                 elif action == "domain":
                     domain = one(form, "domain").lower().rstrip(".") or None
                     if domain and ("/" in domain or ":" in domain):
                         raise Refused("Enter the host name only, for example news.example.com.")
                     s.get(Tenant, ctx.tenant_id).domain = domain
                     s.flush()
-                elif action != "slack_test":
+                elif action not in ("slack_test", "smtp_test"):
                     raise Refused("Unknown action.")
-            if action == "slack_test":
+            if action == "smtp_test":
+                try:
+                    newsletter.send_test(sessions, ctx, signed.email, mailer=mailer, store=store)
+                    notice = f"A test email was sent to {signed.email}."
+                except (newsletter.NewsletterError, OSError, smtplib.SMTPException) as e:
+                    raise Refused(f"The test email was not sent: {e}") from e
+            elif action == "slack_test":
                 try:
                     team = slack.send_test_message(sessions, ctx, client_factory=slack_factory, store=store)
                     notice = f"A test message was posted to Slack ({team})."
@@ -636,10 +712,13 @@ def create_routes(sessions: sessionmaker[Session], *, store=None, slack_factory=
             values = {"directus_url": settings.get(s, directus.URL_SETTING) or "",
                       "channel": settings.get(s, slack.CHANNEL_SETTING) or "", "domain": tenant.domain or "",
                       "slug": tenant.slug}  # fmt: skip
-        keys = {name: info.get(name) for name in (directus.ACCESS_KEY_NAME, slack.BOT_KEY_NAME, slack.SIGNING_KEY_NAME)}
-        return render("connections.html", request, signed, error=error, notice=notice, v=values, keys=keys,
-                      names={"directus": directus.ACCESS_KEY_NAME, "bot": slack.BOT_KEY_NAME,
-                             "signing": slack.SIGNING_KEY_NAME})  # fmt: skip
+            smtp = card_values(s, ctx, SMTP_CARD)
+        keys = {name: info.get(name) for name in (directus.ACCESS_KEY_NAME, slack.BOT_KEY_NAME, slack.SIGNING_KEY_NAME,
+                                                  newsletter.SMTP_KEY_NAME)}  # fmt: skip
+        names = {"directus": directus.ACCESS_KEY_NAME, "bot": slack.BOT_KEY_NAME, "signing": slack.SIGNING_KEY_NAME,
+                 "smtp": newsletter.SMTP_KEY_NAME}  # fmt: skip
+        return render("connections.html", request, signed, error=error, notice=notice, v=values, keys=keys, smtp=smtp,
+                      names=names)  # fmt: skip
 
     # ── AI keys and models ──────────────────────────────────────────────────────────────────────────────────
 
@@ -717,6 +796,8 @@ def create_routes(sessions: sessionmaker[Session], *, store=None, slack_factory=
         Route("/admin/sources", view(sources_page), methods=both),
         Route("/admin/categories", view(categories_page), methods=both),
         Route("/admin/refresh", view(refresh_page), methods=both),
+        Route("/admin/newsletter", view(newsletter_page, admin=True), methods=both),
+        Route("/admin/newsletter/subscribers.csv", view(subscribers_csv, admin=True), methods=["GET"]),
         Route("/admin/account", view(account), methods=both),
         Route("/admin/setup", view(setup, admin=True), methods=both),
         *[Route(path, view(settings_page, admin=True), methods=both) for path in SETTINGS_PAGES],

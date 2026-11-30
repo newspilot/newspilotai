@@ -61,7 +61,7 @@ figure.hero{margin:20px 0}figure.hero img{border-radius:12px;width:100%}figure.h
 .tags{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none;margin:24px 0}.tags a{display:inline-block;background:var(--card);border-radius:999px;padding:3px 12px;font-size:.88rem;text-decoration:none;color:var(--fg)}
 .pager{display:flex;justify-content:space-between;margin-top:36px}
 .button{background:var(--accent);color:var(--on-accent);border-radius:8px;padding:8px 16px;text-decoration:none;font-weight:600}
-footer.bottom{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:.9rem}footer.bottom nav{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:8px}footer.bottom a{color:inherit}
+footer.bottom{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:.9rem}.signup label{display:block;font-weight:600;margin:0 0 6px}.signup-row{display:flex;flex-wrap:wrap;gap:8px}.signup input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);flex:1 1 220px;min-width:0}.signup button{border:0;font:inherit;cursor:pointer}.signup-error{color:var(--link);margin:6px 0 0}.hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}footer .signup{margin:0 0 18px;max-width:480px}footer.bottom nav{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:8px}footer.bottom a{color:inherit}
 </style>
 </head>
 <body>
@@ -76,7 +76,8 @@ footer.bottom{border-top:1px solid var(--line);padding:28px 0;color:var(--muted)
 </div></header>
 <main id="main"><div class="wrap">{% block main %}{% endblock %}</div></main>
 <footer class="bottom"><div class="wrap">
-  <nav aria-label="About">{% if site.about %}<a href="/about">About</a>{% endif %}{% for p in legal %}<a href="/legal/{{ p.slug }}">{{ p.title }}</a>{% endfor %}<a href="/feed.xml">RSS</a></nav>
+  {% if site.newsletter and mode is not defined %}<form method="post" action="/newsletter" class="signup"><label for="ft-email">Get new articles by email</label><div class="signup-row"><input id="ft-email" type="email" name="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"><button class="button" type="submit">Sign up</button></div><div class="hp" aria-hidden="true"><label for="ft-website">Leave this empty</label><input id="ft-website" type="text" name="website" tabindex="-1" autocomplete="off"></div></form>{% endif %}
+  <nav aria-label="About">{% if site.about %}<a href="/about">About</a>{% endif %}{% if site.newsletter %}<a href="/newsletter">Newsletter</a>{% endif %}{% for p in legal %}<a href="/legal/{{ p.slug }}">{{ p.title }}</a>{% endfor %}<a href="/feed.xml">RSS</a></nav>
   <p>{% if site.footer %}{{ site.footer }}{% else %}© {{ site.publisher }}{% endif %}{% if site.contact %} · {% if "@" in site.contact and " " not in site.contact %}<a href="mailto:{{ site.contact }}">{{ site.contact }}</a>{% else %}{{ site.contact }}{% endif %}{% endif %}</p>
 </div></footer>
 </body>

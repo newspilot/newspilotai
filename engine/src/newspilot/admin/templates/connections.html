@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_secret.html" import secret_state %}{% from "_icons.html" import card_head %}{% from "_page.html" import head, save %}{% block title %}Connections{% endblock %}
+{% extends "base.html" %}{% from "_secret.html" import secret_state %}{% from "_card.html" import card_fields %}{% from "_icons.html" import card_head %}{% from "_page.html" import head, save %}{% block title %}Connections{% endblock %}
 {% block main %}
 {{ head("Connections", "Where articles are published, where editors are told, and the website's address. Keys are stored encrypted and never shown again; leave a key empty to keep the saved one.") }}
 <div class="grid">
@@ -18,6 +18,13 @@
   {% if v.domain %}<p class="help">In the Slack app, set Interactivity to <code>https://{{ v.domain }}/slack/{{ v.slug }}/interactions</code>.</p>{% endif %}
   </div>
   <div class="card-foot"><span class="rule"></span>{% if saved == "slack" %}<span class="saved" role="status">Saved</span>{% endif %}<button name="action" value="slack_test">Send a test message</button><button class="primary">Save</button></div>
+</form>
+<form class="card" method="post">{% include "_csrf.html" %}<input type="hidden" name="action" value="smtp">
+  {{ card_head("mail", smtp.card.title, smtp.card.subtitle) }}
+  <div class="card-body">{{ card_fields(smtp, []) }}
+  <div class="field"><label for="smtp-pw">SMTP password</label><input id="smtp-pw" type="password" name="password" autocomplete="off"><p class="help">{{ secret_state(keys[names.smtp]) }} The password or API key your provider gives for SMTP.</p></div>
+  </div>
+  <div class="card-foot"><span class="rule"></span>{% if saved == "smtp" %}<span class="saved" role="status">Saved</span>{% endif %}<button name="action" value="smtp_test">Send a test email to me</button><button class="primary">Save</button></div>
 </form>
 <form class="card" method="post">{% include "_csrf.html" %}<input type="hidden" name="action" value="domain">
   {{ card_head("globe", "Website address", "The built-in website and this admin panel live here.") }}

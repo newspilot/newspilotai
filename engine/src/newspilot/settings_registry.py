@@ -164,6 +164,11 @@ def _parse_map(key: str, text: str) -> dict[str, str]:
 
 
 GROUPS: dict[str, tuple[str, str]] = {
+    "newsletter": (
+        "Newsletter",
+        "A digest of your new articles for readers who signed up on your website, sent through your own email "
+        "provider. Off until you turn it on.",
+    ),
     "site": (
         "Your site",
         "Who the site is for and what it publishes. NewsPilot AI uses this to judge which story ideas fit, and to "
@@ -530,6 +535,123 @@ _DEFS += [
         label="Ignore feed items older than (hours)",
         help="Feed items published longer ago than this are not news any more and are skipped. Some feeds mix "
         "years-old articles in with new ones. Items without a date are judged by any date in their address.",
+    ),
+]
+
+_DEFS += [
+    SettingDef(
+        key="newsletter.enabled",
+        kind="bool",
+        default=False,
+        group="newsletter",
+        level="advanced",
+        label="Send a newsletter",
+        help="Email a digest of your newly published articles to readers who signed up on your website. Readers "
+        "confirm by email before they get anything (double opt-in), and every newsletter has a one-click "
+        "unsubscribe. Needs the email (SMTP) connection and your website's domain.",
+    ),
+    SettingDef(
+        key="newsletter.frequency",
+        kind="choice",
+        default="weekly",
+        group="newsletter",
+        level="advanced",
+        label="How often",
+        help="Daily: the articles published since the last newsletter, every day. Weekly: once a week, on the day "
+        "you choose. A newsletter with no new articles is not sent.",
+        choices=(("daily", "Daily"), ("weekly", "Weekly")),
+    ),
+    SettingDef(
+        key="newsletter.day",
+        kind="choice",
+        default="monday",
+        group="newsletter",
+        level="advanced",
+        label="Day (weekly)",
+        help="The day a weekly newsletter goes out.",
+        choices=tuple(
+            (d, d.title()) for d in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+        ),
+    ),
+    SettingDef(
+        key="newsletter.time",
+        kind="choice",
+        default="08:00",
+        group="newsletter",
+        level="advanced",
+        label="Time",
+        help="When it goes out, by your site's time zone (Site & website). It is sent on the worker's first pass "
+        "after this time.",
+        choices=tuple((f"{h:02d}:00", f"{h:02d}:00") for h in range(24)),
+    ),
+    SettingDef(
+        key="newsletter.max_articles",
+        kind="int",
+        default=None,
+        minimum=1,
+        maximum=50,
+        group="newsletter",
+        level="advanced",
+        label="Most articles in one newsletter",
+        help="Leave empty to include every new article (at most 50, newest first).",
+    ),
+    SettingDef(
+        key="smtp.host",
+        kind="text",
+        default=None,
+        maximum=253,
+        group="newsletter",
+        level="advanced",
+        label="Email server (SMTP host)",
+        help="Your email provider's SMTP server, for example smtp.gmail.com, email-smtp.eu-west-1.amazonaws.com or "
+        "smtp-relay.brevo.com. Also store the secret smtp.password.",
+        pattern=r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?",
+        pattern_hint="use the host name only, for example smtp.example.com",
+    ),
+    SettingDef(
+        key="smtp.port",
+        kind="int",
+        default=None,
+        minimum=1,
+        maximum=65535,
+        group="newsletter",
+        level="advanced",
+        label="SMTP port",
+        help="Leave empty for the usual port: 587 with STARTTLS, 465 with SSL.",
+    ),
+    SettingDef(
+        key="smtp.security",
+        kind="choice",
+        default="starttls",
+        group="newsletter",
+        level="advanced",
+        label="SMTP security",
+        help="How the connection is encrypted. Your provider's setup page says which; STARTTLS on port 587 is the "
+        "most common. Email is never sent unencrypted.",
+        choices=(("starttls", "STARTTLS (port 587)"), ("ssl", "SSL/TLS (port 465)")),
+    ),
+    SettingDef(
+        key="smtp.username",
+        kind="text",
+        default=None,
+        maximum=254,
+        group="newsletter",
+        level="advanced",
+        label="SMTP username",
+        help="The username your provider gives for SMTP (often your email address or an API key name).",
+    ),
+    SettingDef(
+        key="smtp.from_address",
+        kind="text",
+        default=None,
+        maximum=254,
+        group="newsletter",
+        level="advanced",
+        label="Send from",
+        help="The address newsletters come from, for example news@example.com. Your provider must allow it; set "
+        "up SPF and DKIM for its domain so the mail is not marked as spam.",
+        pattern=r"[^@\s]+@[^@\s]+\.[^@\s]+",
+        pattern_hint="use an email address such as news@example.com",
     ),
 ]
 

@@ -1,0 +1,14 @@
+{#- SPDX-License-Identifier: AGPL-3.0-only -#}
+{% extends "base.html" %}{% set noindex = mode != "form" %}
+{% block main %}<div class="narrow"><h1>{{ heading }}</h1><p>{{ message }}</p>
+{% if mode == "form" %}
+<form method="post" action="/newsletter" class="signup">
+  <label for="nl-email">Email address</label>
+  <div class="signup-row"><input id="nl-email" type="email" name="email" value="{{ email or '' }}" autocomplete="email" required maxlength="254"{% if error %} aria-invalid="true" aria-describedby="nl-error"{% endif %}><button class="button" type="submit">Sign up</button></div>
+  {% if error %}<p id="nl-error" class="signup-error" role="alert">{{ error }}</p>{% endif %}
+  <div class="hp" aria-hidden="true"><label for="nl-website">Leave this empty</label><input id="nl-website" type="text" name="website" tabindex="-1" autocomplete="off"></div>
+</form>
+{% elif mode.endswith("_ask") %}
+<form method="post"><button class="button" type="submit">{{ heading }}</button></form>
+{% else %}<p><a class="button" href="/">Go to the front page</a></p>{% endif %}
+</div>{% endblock %}

@@ -37,6 +37,7 @@ def create_app(
     client_factory: slack.ClientFactory | None = None,
     store: Any = None,
     cms_factory: Any = None,
+    mailer: Any = None,
 ) -> Starlette:
     async def healthz(request: Request) -> Response:
         return PlainTextResponse("ok")
@@ -85,7 +86,7 @@ def create_app(
             Route("/healthz", healthz, methods=["GET"]),
             Route("/slack/{site}/interactions", slack_interactions, methods=["POST"]),
             # The admin panel, at /admin on the site's own address.
-            *admin_routes(sessions, store=store, slack_factory=client_factory, cms_factory=cms_factory),
+            *admin_routes(sessions, store=store, slack_factory=client_factory, cms_factory=cms_factory, mailer=mailer),
             # The built-in website: every other address, for the site whose domain the request is for.
             *create_routes(sessions, client_factory=cms_factory, store=store),
         ]

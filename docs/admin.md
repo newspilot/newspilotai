@@ -56,6 +56,7 @@ The panel looks like the earlier bot admin: a sidebar with grouped sections, and
 | Content | Publishing | Schedule & approval; story filter; internal links |
 | Content | Feeds & outlets | Feeds to read; outlet rules (allow, block, link only) and press images |
 | Content | Refresh an article | Paste the address of an article NewsPilot AI published to have it made current and better from fresh reporting; recent refreshes and where each one is (see [architecture](architecture.md#refreshing-an-article)) |
+| Content | Newsletter (admins) | Turn the newsletter on, daily or weekly, day and time; preview the next one and skip it; readers (remove, download as CSV); sent newsletters ([newsletter.md](newsletter.md)) |
 | Content | Categories & authors | Add a category; the default author; each category's author (several categories can share one) and, for admins, who approves its final articles |
 | Setup | Site & website | Site (name, language, publisher, contact); about; look (logo, colours, font); website (footer, IndexNow) |
 | Setup | Connections | Directus, Slack (with a "send a test message" button) and the website's domain |

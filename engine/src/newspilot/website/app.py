@@ -12,9 +12,12 @@ import datetime as dt
 import logging
 import os
 import re
+import threading
+import time
 import uuid
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from jinja2 import Environment, PackageLoader, pass_context, select_autoescape
@@ -24,7 +27,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from newspilot import directus, indexnow, settings, timezones
+from newspilot import directus, indexnow, newsletter, settings, timezones
 from newspilot.db.models import Tenant
 from newspilot.tenancy import TenantContext, tenant_for_domain, tenant_id_for_slug, tenant_session
 from newspilot.website import seo
@@ -36,7 +39,9 @@ MAX_PAGE = 500
 SITE_ENV = "NEWSPILOT_SITE"  # for local testing: the site to show when no domain matches
 SITE_CACHE_SECONDS = 60
 WIDTHS = (320, 640, 960, 1280, 1920)
-AUTO_LABEL = "Published after automated checks; not reviewed by an editor."
+AUTO_LABEL = newsletter.AUTO_LABEL
+SIGNUPS_PER_ADDRESS = 5
+SIGNUP_WINDOW = 600
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -98,6 +103,7 @@ class Site:
     contact: str = ""
     font: str = "mixed"
     timezone: str = "UTC"
+    newsletter: bool = False  # sign-up is offered: the newsletter is on, with email and a domain set up
 
     @property
     def zone(self) -> ZoneInfo:
@@ -148,6 +154,8 @@ def create_routes(sessions: sessionmaker[Session], *, client_factory=None, store
                 accent=settings.get(s, "website.accent") or "#1a56db", footer=settings.get(s, "website.footer") or "",
                 about=settings.get(s, "site.about") or "", contact=tenant.publisher_contact or "",
                 font=settings.get(s, "website.font") or "mixed", timezone=settings.get(s, "site.timezone") or "UTC",
+                newsletter=bool(settings.get(s, "newsletter.enabled") and tenant.domain
+                                and newsletter.smtp_config(s, store) is not None),
                 content=content,
             )  # fmt: skip
 
@@ -156,13 +164,12 @@ def create_routes(sessions: sessionmaker[Session], *, client_factory=None, store
         return cache.get(("site", host, request.url.scheme), SITE_CACHE_SECONDS,
                          lambda: load_site(host, request.url.scheme))  # fmt: skip
 
-    def page(name: str, site: Site, status: int = 200, **ctx) -> HTMLResponse:
+    def page(name: str, site: Site, status: int = 200, *, private: bool = False, **ctx) -> HTMLResponse:
         sections = site.content.sections()
         pages = site.content.pages()
         body = env.get_template(name).render(site=site, sections=sections, legal=pages, auto_label=AUTO_LABEL, **ctx)
-        return HTMLResponse(
-            body, status_code=status, headers={**SECURITY_HEADERS, "Cache-Control": "public, max-age=60"}
-        )
+        cache = "no-store" if private else "public, max-age=60"
+        return HTMLResponse(body, status_code=status, headers={**SECURITY_HEADERS, "Cache-Control": cache})
 
     def text(body: str, media_type: str, max_age: int = 300) -> Response:
         return Response(body, media_type=media_type, headers={"Cache-Control": f"public, max-age={max_age}",
@@ -276,6 +283,82 @@ def create_routes(sessions: sessionmaker[Session], *, client_factory=None, store
         return page("page.html", site, title=p.get("meta_title") or p["title"], doc=p, path=f"/legal/{p['slug']}",
                     description=p.get("meta_description") or "")  # fmt: skip
 
+    # ── the newsletter ──────────────────────────────────────────────────────────────────────────────────────
+
+    signups: dict[str, list[float]] = {}
+    signup_lock = threading.Lock()
+
+    def too_many(request: Request) -> bool:
+        """At most SIGNUPS_PER_ADDRESS sign-ups from one network address in SIGNUP_WINDOW seconds."""
+        who, now = request.client.host if request.client else "?", time.monotonic()
+        with signup_lock:
+            if len(signups) > 10_000:
+                signups.clear()
+            recent = [t for t in signups.get(who, []) if now - t < SIGNUP_WINDOW]
+            signups[who] = [*recent, now]
+            return len(recent) >= SIGNUPS_PER_ADDRESS
+
+    def same_site(request: Request) -> bool:
+        origin = request.headers.get("origin") or request.headers.get("referer")
+        host = (request.headers.get("host") or "").lower()
+        return not origin or (urlsplit(origin).netloc or "").lower() == host
+
+    def step(site: Site, mode: str, status: int = 200, **ctx) -> HTMLResponse:
+        heading, text_ = newsletter.PAGES[mode]
+        try:
+            return page("newsletter.html", site, status, private=True, mode=mode, heading=heading, message=text_,
+                        title=heading, **ctx)  # fmt: skip
+        except (directus.DirectusError, OSError):  # the menu comes from Directus: show the plain page instead
+            action = f'<form method="post"><button>{heading}</button></form>' if mode.endswith("_ask") else ""
+            return HTMLResponse(f"<!doctype html><meta charset=utf-8><title>{heading}</title><h1>{heading}</h1>"
+                                f"<p>{text_}</p>{action}", status_code=status,
+                                headers={**SECURITY_HEADERS, "Cache-Control": "no-store"})  # fmt: skip
+
+    def ctx_for(site: Site) -> TenantContext:
+        return TenantContext(site.tenant_id, actor="system:website")
+
+    def newsletter_page(request, site, form):
+        if not site.newsletter:
+            return not_found(site)
+        if request.method == "POST":
+            if form.get("website") or not same_site(request):  # a filled-in hidden field: a bot
+                return step(site, "error", 400)
+            if too_many(request):
+                return step(site, "busy", 429)
+            try:
+                with tenant_session(sessions, ctx_for(site)) as s:
+                    newsletter.subscribe(s, form.get("email", ""))
+            except ValueError:
+                return step(site, "form", 400, error="Enter a valid email address.", email=form.get("email", "")[:254])
+            return step(site, "check")
+        return step(site, "form", path="/newsletter")
+
+    def newsletter_link(kind: str):
+        def view(request, site, form):
+            token = request.query_params.get("t", "")
+            if request.method == "GET":  # mail scanners open links: only the button (a POST) changes anything
+                return step(site, f"{kind}_ask")
+            with tenant_session(sessions, ctx_for(site)) as s:
+                fn = newsletter.confirm if kind == "confirm" else newsletter.unsubscribe
+                ok = fn(s, store, token)
+            return step(site, f"{kind}_done") if ok else step(site, "invalid", 400)
+
+        return view
+
+    def with_form(fn):
+        async def endpoint(request: Request) -> Response:
+            form: dict[str, str] = {}
+            if request.method == "POST":
+                raw = await request.form(max_files=0, max_fields=10)
+                form = {k: str(v)[:500] for k, v in raw.items() if isinstance(v, str)}
+            try:
+                site = await run_in_threadpool(site_for, request)
+            except NotSetUp as e:
+                return HTMLResponse(f"<!doctype html><title>Not set up</title><p>{e}.</p>", status_code=404)
+            return await run_in_threadpool(fn, request, site, form)
+
+        return endpoint
+
     # ── files ───────────────────────────────────────────────────────────────────────────────────────────────
 
     def feed(request, site):
@@ -323,7 +406,12 @@ def create_routes(sessions: sessionmaker[Session], *, client_factory=None, store
         ("/article/{slug}", article),
         ("/", home), ("/{section}/", section), ("/{section}", section_slash), ("/{section}/{slug}", article),
     ]  # fmt: skip
-    return [Route(path, handler(fn), methods=["GET", "HEAD"]) for path, fn in routes]
+    forms = [
+        Route("/newsletter", with_form(newsletter_page), methods=["GET", "HEAD", "POST"]),
+        Route("/newsletter/confirm", with_form(newsletter_link("confirm")), methods=["GET", "HEAD", "POST"]),
+        Route("/newsletter/unsubscribe", with_form(newsletter_link("unsubscribe")), methods=["GET", "HEAD", "POST"]),
+    ]
+    return forms + [Route(path, handler(fn), methods=["GET", "HEAD"]) for path, fn in routes]
 
 
 __all__ = ["AUTO_LABEL", "Site", "Summary", "create_routes", "text_on"]
