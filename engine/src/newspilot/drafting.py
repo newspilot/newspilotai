@@ -179,6 +179,22 @@ def draft_lead(
 ) -> DraftResult:
     with tenant_session(sessions, ctx) as s:
         lead, site, pack = _load(s, ctx, lead_id)
+        if lead.follow_up_of and not regenerate and lead.research_status == "ready":
+            from newspilot import followups
+
+            if followups.target(s, lead) is not None:
+                follow_up = True
+            else:  # the article it would update is no longer live: write a new one instead
+                lead.follow_up_of, follow_up = None, False
+        else:
+            follow_up = False
+    if follow_up:
+        from newspilot import followups
+
+        return followups.draft_update(sessions, ctx, lead_id, llm)
+
+    with tenant_session(sessions, ctx) as s:
+        lead, site, pack = _load(s, ctx, lead_id)
         existing = s.scalar(select(Article.id).where(Article.lead_id == lead_id))
         if existing and not regenerate:
             return DraftResult(lead_id, "exists", existing)

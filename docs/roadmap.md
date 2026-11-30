@@ -18,6 +18,8 @@ Each phase ends with an evidence gate: the next phase starts only once the previ
 - A simple admin panel: status, story ideas, sources, categories and authors, settings, connections, AI keys and
   models, and people with their own accounts (done)
 - Internal links in new articles and backlinks from older ones, and IndexNow pings (done)
+- A site time zone for the dates readers and editors see (done)
+- Follow-up stories: new reports about a published story update it, reviewed as a Directus version (done)
 - An evaluation suite: frozen source items with deterministic checks and an LLM judge, run on every prompt or
   model change
 

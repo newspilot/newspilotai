@@ -43,7 +43,8 @@ once a minute), using only the database: no separate queue or broker to set up.
   - post shortlisted ideas to the site's Slack channel, and remove messages for ideas decided elsewhere;
   - research approved ideas, urgent ones first;
   - draft those whose research is ready;
-  - quality-check new drafts.
+  - quality-check new drafts, and articles in review whose text changed since their last check (follow-up
+    updates).
 - **Retries match the earlier bots:**
   - "waiting for more coverage" is tried again after 4 hours;
   - errors are tried again after 1 hour;
@@ -155,6 +156,27 @@ editor; it never publishes it.
   photorealistically.
 - **Review:** an editor approves the final text with a checklist. Any regeneration resets the approval. The
   approver is stored with the article.
+
+## Follow-up stories
+
+A new report can be about a story the site already published: a result after a preview, a verdict after a trial.
+Rather than a second article, the engine updates the first one (`newspilot.followups`).
+
+- **Spotting one:** the scoring prompt also lists the articles the site first published in the last 14
+  days, labelled A1, A2 and so on. The model may answer `update_of` with one label. That lead is not penalised as
+  already covered; it is shortlisted with "an update to: <title>" in its reason, and stored in `leads.follow_up_of`.
+  An editor still approves it as usual.
+- **Writing it:** after research, the article's current text and the new research go to the `draft` model, which
+  rewrites the article with an "Update:" paragraph first and keeps the facts that still stand. The `rewrite` line
+  edit and the same cleaning follow; links may point at the old sources, the new ones or the site's own pages.
+  The result is an `update` revision of the same article, and approval is reset.
+- **Checking it:** the quality gate checks the new revision against the old and new research together. Nothing
+  can publish it before that check passes.
+- **Publishing it:** in human mode the update is saved as a Directus content version, so the live article does not
+  change until an editor promotes the version, which is their approval. In auto mode it goes live straight away,
+  with `content_updated` set and the not-reviewed label.
+- **When the target is gone:** if the article was unpublished, archived or held meanwhile, the lead is drafted as
+  a new article instead.
 
 ## Slack approvals
 

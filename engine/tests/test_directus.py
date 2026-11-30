@@ -40,8 +40,15 @@ class FakeDirectus:
 
     def request(self, method, path, *, params=None, json=None):
         self.requests.append((method, path))
+        if path == "/collections/Articles":
+            self.collection_meta = getattr(self, "collection_meta", {})
+            if method == "PATCH":
+                self.collection_meta.update(json["meta"])
+            return {"meta": dict(self.collection_meta)}
         if path == "/collections":
             self.layout[json["collection"]] = {f["field"] for f in json["fields"]}
+            if json["collection"] == "Articles":
+                self.collection_meta = {"versioning": json["meta"].get("versioning", False)}
         elif path.startswith("/fields/"):
             self.layout[path.split("/")[2]].add(json["field"])
 
@@ -72,6 +79,17 @@ class FakeDirectus:
         file_id = f"file-{len(self.files) + 1}"
         self.files[file_id] = {"data": data, "type": media_type, "title": title, "description": description}
         return file_id
+
+    def save_version(self, collection, item_id, version_id, data):
+        self.versions = getattr(self, "versions", {})
+        version_id = version_id or f"version-{len(self.versions) + 1}"
+        self.versions.setdefault(version_id, {"item": item_id, "data": {}})["data"].update(data)
+        return version_id
+
+    def promote(self, version_id, user=EDITOR):
+        """An editor promotes a content version: its changes go live on the item."""
+        v = self.versions.pop(version_id)
+        return self.update(directus_schema.ARTICLES, v["item"], v["data"], user=user)
 
     def update(self, collection, item_id, data, *, user=BOT):
         row = self.data[collection][int(item_id)]
@@ -199,6 +217,11 @@ def test_setup_adds_the_layout_and_a_demo_author_once(sessions, two_tenants, key
         demo = s.scalars(select(Author)).one()
     assert demo.is_demo and demo.is_default
     assert directus.setup(sessions, ctx, SecretValue("admin"), apply=True, client_factory=cms) == []
+
+    cms.collection_meta = {"versioning": False}  # an older layout: versioning gets turned on, nothing else changes
+    steps = directus.setup(sessions, ctx, SecretValue("admin"), apply=True, client_factory=cms)
+    assert steps == ["turn on content versioning for Articles (updates to live articles are reviewed as versions)"]
+    assert cms.collection_meta["versioning"] is True
 
     cms.data["author"][demo_id := int(demo.external_id)]["name"] = "Priya Shah"  # the owner renames it
     directus.sync(sessions, ctx, cms)

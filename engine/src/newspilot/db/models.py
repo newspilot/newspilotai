@@ -158,7 +158,9 @@ LEAD_STATUSES = ("new", "shortlisted", "skipped", "approved", "drafting", "draft
 PUBLISH_MODES = ("human", "auto")
 DISCLOSURES = ("pending", "human_reviewed", "not_human_reviewed")
 ARTICLE_STATUSES = ("draft", "held", "in_review", "approved", "rejected", "published", "unpublished")
-REVISION_ORIGINS = ("draft", "humanize", "quality_fix", "regenerate", "human_edit", "import", "internal_links")
+REVISION_ORIGINS = (
+    "draft", "humanize", "quality_fix", "regenerate", "human_edit", "import", "internal_links", "update"
+)  # fmt: skip
 DECISIONS = ("approved", "auto_approved", "rejected", "changes_requested", "links_added")
 
 
@@ -216,6 +218,8 @@ class Lead(Base):
     # Retries by the worker (migration 0010): research and drafting share this counter.
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     next_attempt_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # A new development of this published article (migration 0016): drafting updates it instead of writing anew.
+    follow_up_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("articles.id"))
     # Approved with "Urgent" (migration 0011): researched and drafted before other ideas.
     urgent: Mapped[bool] = mapped_column(nullable=False, server_default="false")
     # Who approved the story idea (for example in Slack). Always a person.
@@ -478,6 +482,8 @@ class ArticlePublication(Base):
     remote_status: Mapped[str] = mapped_column(String(16), nullable=False)
     remote_updated_at: Mapped[str | None] = mapped_column(Text)
     last_error: Mapped[str | None] = mapped_column(Text)
+    # A Directus content version holding an update for an editor to promote (migration 0016).
+    update_version: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[dt.datetime] = _now()
     synced_at: Mapped[dt.datetime] = _now()
 
