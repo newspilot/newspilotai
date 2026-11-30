@@ -6,7 +6,7 @@
 {% for u in team %}{% set f = "u-" ~ loop.index %}<tr><td><b>{{ u.name }}</b>{% if not u.active %} <span class="pill">off</span>{% endif %}<br><span class="help">{{ u.email }}</span></td>
   <td><div class="row"><select name="role" form="{{ f }}" aria-label="Role for {{ u.name }}" style="max-width:130px"><option value="admin"{% if u.role == 'admin' %} selected{% endif %}>admin</option><option value="editor"{% if u.role == 'editor' %} selected{% endif %}>editor</option></select>
     <form id="{{ f }}" method="post">{% include "_csrf.html" %}<input type="hidden" name="action" value="role"><input type="hidden" name="user" value="{{ u.id }}"><button class="small">Save</button></form></div></td>
-  <td>{{ u.last_login_at.strftime('%Y-%m-%d') if u.last_login_at else 'never' }}</td>
+  <td>{{ u.last_login_at | when("%Y-%m-%d") if u.last_login_at else 'never' }}</td>
   <td>{% if u.id != signed.user_id %}<form method="post">{% include "_csrf.html" %}<input type="hidden" name="user" value="{{ u.id }}"><button class="small {{ 'danger' if u.active else '' }}" name="action" value="{{ 'disable' if u.active else 'enable' }}">{{ 'Turn off' if u.active else 'Turn on' }}</button></form>{% endif %}</td></tr>
 {% endfor %}</tbody></table></div></section>
 <form class="card" method="post" style="max-width:640px">{% include "_csrf.html" %}<input type="hidden" name="action" value="add">

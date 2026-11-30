@@ -17,7 +17,7 @@
 <section class="card" style="margin-top:20px">{{ card_head("rss", "Feeds", feeds | length ~ " feeds") }}<div class="card-body" style="padding-top:4px">
 <table><thead><tr><th>Feed</th><th>Last read</th><th></th></tr></thead><tbody>
 {% for f in feeds %}<tr><td><b>{{ f.name or f.url }}</b>{% if not f.enabled %} <span class="pill">off</span>{% endif %}<br><span class="help">{{ f.url }}</span></td>
-  <td>{% if f.last_fetched_at %}{{ f.last_fetched_at.strftime('%Y-%m-%d %H:%M') }} <span class="pill {{ 'ok' if (f.last_status or '').startswith('ok') else '' }}">{{ f.last_status or '' }}</span>{% if f.last_error %}<br><span class="help">{{ f.last_error | truncate(120) }}</span>{% endif %}{% else %}not yet{% endif %}</td>
+  <td>{% if f.last_fetched_at %}{{ f.last_fetched_at | when }} <span class="pill {{ 'ok' if (f.last_status or '').startswith('ok') else '' }}">{{ f.last_status or '' }}</span>{% if f.last_error %}<br><span class="help">{{ f.last_error | truncate(120) }}</span>{% endif %}{% else %}not yet{% endif %}</td>
   <td><form method="post" class="row">{% include "_csrf.html" %}<input type="hidden" name="source" value="{{ f.id }}">
     <button class="small" name="action" value="{{ 'disable' if f.enabled else 'enable' }}">{{ 'Turn off' if f.enabled else 'Turn on' }}</button>
     <button class="small danger" name="action" value="remove_source">Remove</button></form></td></tr>

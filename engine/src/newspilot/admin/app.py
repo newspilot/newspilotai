@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import parse_qs, quote, urlsplit
 
-from jinja2 import Environment, PackageLoader, select_autoescape
+from jinja2 import Environment, PackageLoader, pass_context, select_autoescape
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
@@ -25,7 +25,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from newspilot import audit, categories, config, directus, leads, publish_mode, settings, slack, sources
+from newspilot import audit, categories, config, directus, leads, publish_mode, settings, slack, sources, timezones
 from newspilot.admin import auth
 from newspilot.db.models import (
     Article,
@@ -97,7 +97,8 @@ SETTINGS_PAGES: dict[str, tuple[str, str, tuple[Card, ...]]] = {
     )),
     "/admin/site": ("Site & website", "Who you are, what the site is for, and how the built-in website looks. "
                     "The setup wizard asked these; change them here any time.", (
-        Card("site", "Site", "Name, language and who publishes it.", "globe", ("site.language",),
+        Card("site", "Site", "Name, language, time zone and who publishes it.", "globe",
+             ("site.language", "site.timezone"),
              tenant=("name", "publisher_name", "publisher_contact")),
         Card("about", "About", "What the site covers, and what it is for.", "info", ("site.audience", "site.about")),
         Card("look", "Look", "Logo, colours and type for the built-in website.", "layout",
@@ -145,6 +146,19 @@ def panel_keys() -> set[str]:
 env = Environment(loader=PackageLoader("newspilot.admin", "templates"), autoescape=select_autoescape(["html"]))
 
 
+@pass_context
+def _when(context, value, fmt: str = "%Y-%m-%d %H:%M") -> str:
+    """A time in the site's time zone, with the zone's abbreviation."""
+    if not value:
+        return ""
+    local = value.astimezone(context.get("zone") or timezones.zone("UTC"))
+    return f"{local.strftime(fmt)} {local.tzname()}" if "%H" in fmt else local.strftime(fmt)
+
+
+env.filters["when"] = _when
+env.globals["timezone_names"] = timezones.names
+
+
 class Refused(ValueError):
     """A change the person asked for was refused; the message is shown to them."""
 
@@ -168,7 +182,7 @@ def create_routes(sessions: sessionmaker[Session], *, store=None, slack_factory=
         ] if signed else []  # fmt: skip
         body = env.get_template(name).render(
             signed=signed, nav=nav, path=request.url.path, saved=request.query_params.get("saved") or "",
-            site_name=getattr(request.state, "site_name", ""), **ctx,
+            site_name=getattr(request.state, "site_name", ""), zone=getattr(request.state, "zone", None), **ctx,
         )  # fmt: skip
         return HTMLResponse(body, status_code=status, headers=HEADERS)
 
@@ -216,7 +230,7 @@ def create_routes(sessions: sessionmaker[Session], *, store=None, slack_factory=
                     stale = "This form was out of date. Go back, reload the page and try again."
                     return render("message.html", request, signed, 403, title="Please try again", message=stale)
             ctx = TenantContext(tenant_id, actor=signed.actor)
-            request.state.site_name = await run_in_threadpool(_site_name, ctx)
+            request.state.site_name, request.state.zone = await run_in_threadpool(_site_name, ctx)
             try:
                 return await run_in_threadpool(handler, request, ctx, signed, form)
             except (Refused, auth.AuthError, InvalidSettingError, ValueError, LookupError, PermissionError) as e:
@@ -224,9 +238,9 @@ def create_routes(sessions: sessionmaker[Session], *, store=None, slack_factory=
 
         return endpoint
 
-    def _site_name(ctx: TenantContext) -> str:
+    def _site_name(ctx: TenantContext):
         with tenant_session(sessions, ctx) as s:
-            return s.get(Tenant, ctx.tenant_id).name
+            return s.get(Tenant, ctx.tenant_id).name, timezones.site_zone(s)
 
     def done(request: Request, card: str = "1") -> RedirectResponse:
         card = card if card.replace("-", "").isalnum() else "1"

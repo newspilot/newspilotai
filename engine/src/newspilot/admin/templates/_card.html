@@ -24,7 +24,9 @@
   <p class="help">Used for links and highlights. Text on it is made black or white, whichever is easier to read; dark mode gets a lighter shade automatically.</p></fieldset>
 {% endif %}
 {% for d, value in v.fields %}
-  {% if d.kind == "choice" %}
+  {% if d.kind == "timezone" %}
+  <div class="field"><label for="{{ d.key }}">{{ d.label }}</label><input id="{{ d.key }}" type="text" name="{{ d.key }}" value="{{ value or 'UTC' }}" list="zones" autocomplete="off"><datalist id="zones">{% for z in timezone_names() %}<option value="{{ z }}">{% endfor %}</datalist><p class="help">{{ d.help }}</p></div>
+  {% elif d.kind == "choice" %}
   <div class="field"><label for="{{ d.key }}">{{ d.label }}</label><select id="{{ d.key }}" name="{{ d.key }}">{% for val, label in d.choices %}<option value="{{ val }}"{% if value == val %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><p class="help">{{ d.help }}</p></div>
   {% else %}{{ field(d, value) }}{% endif %}
 {% endfor %}

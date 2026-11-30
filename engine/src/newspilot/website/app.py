@@ -15,15 +15,16 @@ import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from jinja2 import Environment, PackageLoader, select_autoescape
+from jinja2 import Environment, PackageLoader, pass_context, select_autoescape
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from newspilot import directus, indexnow, settings
+from newspilot import directus, indexnow, settings, timezones
 from newspilot.db.models import Tenant
 from newspilot.tenancy import TenantContext, tenant_for_domain, tenant_id_for_slug, tenant_session
 from newspilot.website import seo
@@ -50,10 +51,13 @@ _FILE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 env = Environment(loader=PackageLoader("newspilot.website", "templates"), autoescape=select_autoescape(["html"]))
 
 
-def _date(value: dt.datetime | None) -> str:
+@pass_context
+def _date(context, value: dt.datetime | None) -> str:
+    """A date as readers expect it, in the site's time zone."""
     if not value:
         return ""
-    value = value.astimezone(dt.UTC)
+    site = context.get("site")
+    value = value.astimezone(site.zone if site is not None else dt.UTC)
     return f"{value.day} {value:%B %Y}"
 
 
@@ -93,6 +97,11 @@ class Site:
     about: str = ""
     contact: str = ""
     font: str = "mixed"
+    timezone: str = "UTC"
+
+    @property
+    def zone(self) -> ZoneInfo:
+        return timezones.zone(self.timezone)
 
     @property
     def fonts(self) -> dict[str, str]:
@@ -138,7 +147,7 @@ def create_routes(sessions: sessionmaker[Session], *, client_factory=None, store
                 logo=(settings.get(s, "website.logo") or "").lower() or None,
                 accent=settings.get(s, "website.accent") or "#1a56db", footer=settings.get(s, "website.footer") or "",
                 about=settings.get(s, "site.about") or "", contact=tenant.publisher_contact or "",
-                font=settings.get(s, "website.font") or "mixed",
+                font=settings.get(s, "website.font") or "mixed", timezone=settings.get(s, "site.timezone") or "UTC",
                 content=content,
             )  # fmt: skip
 
