@@ -12,10 +12,11 @@ import json
 import re
 from dataclasses import dataclass
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from newspilot.llm.stages import MODEL_ID, STAGES
 
-KINDS = ("int", "bool", "text", "choice", "int_map", "model")
+KINDS = ("int", "bool", "text", "choice", "timezone", "int_map", "model")
 # site: the site owner sees and changes it. operator: whoever runs the installation (on a self-hosted install that is
 # the site owner too; on the hosted service it is NewsPilot AI, and customers do not see it).
 SCOPES = ("site", "operator")
@@ -70,6 +71,15 @@ class SettingDef:
             if text in ("0", "false", "no"):
                 return False
             raise InvalidSettingError(f"{self.key}: expected yes or no, got {value!r}")
+        if self.kind == "timezone":
+            text = str(value).strip()
+            try:
+                ZoneInfo(text)
+            except (ZoneInfoNotFoundError, ValueError) as e:
+                raise InvalidSettingError(
+                    f"{self.key}: {text!r} is not a time zone; use a name such as Asia/Kolkata"
+                ) from e
+            return text
         if self.kind == "choice":
             text = str(value).strip()
             if text not in {v for v, _ in self.choices}:
@@ -407,6 +417,16 @@ _DEFS += [
         label="Send story ideas to Slack every … minutes",
         help="Empty sends each idea as soon as it is scored. A number sends them together, at most once in that many "
         "minutes, so editors can look at a batch at a time.",
+    ),
+    SettingDef(
+        key="site.timezone",
+        kind="timezone",
+        default="UTC",
+        group="site",
+        level="advanced",
+        label="Time zone",
+        help="Where your site is, as a time zone name such as Asia/Kolkata, Europe/London or America/New_York. Dates "
+        "on the website and in this panel are shown in it, and the newsletter is sent by its clock.",
     ),
     SettingDef(
         key="site.about",

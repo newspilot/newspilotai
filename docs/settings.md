@@ -34,7 +34,7 @@ analytics and Telegram are not part of the engine.
 | Publishing | Cards: schedule & approval (who approves final articles, articles per day, minimum gap); story filter (minimum score, Slack batch interval); internal links | `tenants.publish_mode`, `publish.daily_limit`, `publish.min_gap_minutes`, `leads.min_score`, `slack.post_every_minutes`, `links.internal`, `links.max_internal` |
 | Feeds & outlets | Feeds; outlet rules (allow, block, link only) and press images | – |
 | Categories & authors | Add a category (created in Directus); the default author; each category's author (several may share one) and approval mode | – |
-| Site & website | Cards: site (name, language, publisher, public contact); about (what the site covers, what it is for); look (logo upload, colour scheme, font style); website (footer, IndexNow) | `site.language`, `site.audience`, `site.about`, `website.logo`, `website.accent`, `website.font`, `website.footer`, `indexnow.enabled` |
+| Site & website | Cards: site (name, language, time zone, publisher, public contact); about (what the site covers, what it is for); look (logo upload, colour scheme, font style); website (footer, IndexNow) | `site.language`, `site.timezone`, `site.audience`, `site.about`, `website.logo`, `website.accent`, `website.font`, `website.footer`, `indexnow.enabled` |
 | Connections | Directus (address and token), Slack (channel, tokens, a test message), the website's domain | `directus.url`, `slack.channel` |
 | AI & keys | OpenRouter and Exa keys, stored encrypted and never shown again | – |
 | Models | The model for each step | `models.*` |

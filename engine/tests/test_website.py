@@ -296,3 +296,28 @@ def test_directus_is_not_asked_on_every_page_view(web):
     for _ in range(5):
         web("/")
     assert web.sites["news.example.org"].calls == before
+
+
+@pytest.mark.usefixtures("database")
+def test_dates_are_shown_in_the_sites_time_zone(web, sessions, two_tenants):
+    late = (NOW.replace(hour=20, minute=0, second=0, microsecond=0) - dt.timedelta(days=2)).isoformat()  # 20:00 UTC
+    utc_day = dt.datetime.fromisoformat(late).strftime("%-d %B %Y")
+    local_day = (dt.datetime.fromisoformat(late) + dt.timedelta(hours=5, minutes=30)).strftime("%-d %B %Y")
+    with tenant_session(sessions, dataclasses.replace(two_tenants[0], actor="cli:owner")) as s:
+        settings.put(s, "site.timezone", "Asia/Kolkata")  # 20:00 UTC is 01:30 the next day there
+    web.sites["news.example.org"].articles.append(story(10, published_at=late, title="Late story"))
+    try:
+        page = web("/city/story-10").text
+    finally:
+        web.sites["news.example.org"].articles.pop()
+    assert local_day in page and utc_day not in page
+
+
+def test_a_time_zone_must_be_real():
+    from newspilot.settings_registry import InvalidSettingError, definition
+
+    d = definition("site.timezone")
+    assert d.coerce("Asia/Kolkata") == "Asia/Kolkata" and d.coerce("UTC") == "UTC"
+    for bad in ("Mars/Olympus", "IST", "../../etc/passwd"):
+        with pytest.raises(InvalidSettingError):
+            d.coerce(bad)

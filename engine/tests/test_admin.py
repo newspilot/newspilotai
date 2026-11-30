@@ -166,6 +166,7 @@ def test_site_details_colours_and_font(panel, sessions):
     details = {
         "name": "River Times",
         "site.language": "en",
+        "site.timezone": "Asia/Kolkata",
         "publisher_name": "River Media Ltd",
         "publisher_contact": "desk@example.org",
     }
@@ -181,6 +182,7 @@ def test_site_details_colours_and_font(panel, sessions):
             "desk@example.org",
         )
         assert settings.get(s, "site.about") == "Independent local news since 2026."
+        assert settings.get(s, "site.timezone") == "Asia/Kolkata"
         assert settings.get(s, "website.accent") == "#b3261e" and settings.get(s, "website.font") == "classic"
     panel.post(
         "/admin/site", {"card": "look", "palette": "custom", "accent_custom": "#123456", "website.font": "modern"}

@@ -68,7 +68,11 @@ def test_site_settings_stay_few():
     for d in r.REGISTRY.values():
         assert d.help and d.label, f"{d.key} needs a label and help text"
         # A choice (such as a font) is a preference, not a limit, so it may have a default too.
-        safe = d.default in (None, {}, [], False) or d.scope == "operator" or d.kind in ("bool", "text", "choice")
+        safe = (
+            d.default in (None, {}, [], False)
+            or d.scope == "operator"
+            or d.kind in ("bool", "text", "choice", "timezone")
+        )
         assert safe, f"{d.key}: a site setting's default must be safe (off or empty) unless it is a switch or text"
 
 
