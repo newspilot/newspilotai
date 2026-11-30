@@ -43,9 +43,11 @@ cd newspilotai/engine && python -m venv .venv && . .venv/bin/activate && pip ins
 newspilot --help
 ```
 
-Then follow [`docs/install.md`](docs/install.md) to set up the database and your first site. A Python package
-(`pipx install newspilot`), a Docker image, a Docker Compose bundle and one-click deploy templates are planned
-for the first release. The full list, with the status of each, is in [`docs/install.md`](docs/install.md).
+Then follow [`docs/install.md`](docs/install.md) to set up the database and your first site.
+
+To run a whole installation (the engine, PostgreSQL and Directus) with Docker Compose, or on Coolify, see
+[`docs/deploy.md`](docs/deploy.md). A Python package (`pipx install newspilot`) and a published Docker image come
+with the first release. The full list, with the status of each, is in [`docs/install.md`](docs/install.md).
 
 ## Open source and the hosted service
 

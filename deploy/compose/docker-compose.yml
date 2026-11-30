@@ -1,0 +1,106 @@
+# NewsPilot AI: everything one installation needs, in one file.
+#
+#   cp deploy/compose/.env.example deploy/compose/.env      # then fill it in (see the comments there)
+#   docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d
+#
+# Services:
+#   postgres   PostgreSQL 16: the engine's database and Directus's (separate databases and roles)
+#   migrate    runs the engine's database migrations, then exits; the other engine services wait for it
+#   worker     scouting, scoring, research, drafting, checks, images, publishing (newspilot worker run)
+#   web        the website, the admin panel (/admin) and Slack button clicks, on port 8000 (newspilot serve)
+#   directus   the CMS, on port 8055
+#
+# Put both web ports behind HTTPS (a reverse proxy, or your host's, such as Coolify's). docs/deploy.md has the steps.
+
+x-engine: &engine
+  image: ${NEWSPILOT_IMAGE:-ghcr.io/newspilot/newspilotai:latest}
+  build:
+    context: ../..
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  environment:
+    NEWSPILOT_DATABASE_URL: postgresql://newspilot_app:${NEWSPILOT_APP_PASSWORD:?set NEWSPILOT_APP_PASSWORD}@postgres:5432/newspilot
+    NEWSPILOT_MIGRATION_DATABASE_URL: postgresql://newspilot_owner:${NEWSPILOT_OWNER_PASSWORD:?set NEWSPILOT_OWNER_PASSWORD}@postgres:5432/newspilot
+    NEWSPILOT_MASTER_KEY: ${NEWSPILOT_MASTER_KEY:?set NEWSPILOT_MASTER_KEY}
+    NEWSPILOT_OPENROUTER_API_KEY: ${NEWSPILOT_OPENROUTER_API_KEY:-}
+    NEWSPILOT_EXA_API_KEY: ${NEWSPILOT_EXA_API_KEY:-}
+    NEWSPILOT_ALLOW_PRIVATE_CMS: ${NEWSPILOT_ALLOW_PRIVATE_CMS:-}
+    NEWSPILOT_SITE: ${NEWSPILOT_SITE:-}
+    # The web process sits behind a reverse proxy: trust its X-Forwarded-Proto, so cookies are Secure over HTTPS.
+    FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
+
+services:
+  postgres:
+    image: postgres:16.16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      NEWSPILOT_OWNER_PASSWORD: ${NEWSPILOT_OWNER_PASSWORD}
+      NEWSPILOT_APP_PASSWORD: ${NEWSPILOT_APP_PASSWORD}
+      DIRECTUS_DB_PASSWORD: ${DIRECTUS_DB_PASSWORD:?set DIRECTUS_DB_PASSWORD}
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d newspilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    <<: *engine
+    command: ["db", "upgrade"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    <<: *engine
+    command: ["worker", "run"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    <<: *engine
+    command: ["serve", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  directus:
+    image: directus/directus:12.6.1
+    restart: unless-stopped
+    environment:
+      DB_CLIENT: pg
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_DATABASE: directus
+      DB_USER: directus
+      DB_PASSWORD: ${DIRECTUS_DB_PASSWORD}
+      SECRET: ${DIRECTUS_SECRET:?set DIRECTUS_SECRET}
+      ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL:?set DIRECTUS_ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD:?set DIRECTUS_ADMIN_PASSWORD}
+      PUBLIC_URL: ${DIRECTUS_PUBLIC_URL:-http://localhost:8055}
+    ports:
+      - "${DIRECTUS_PORT:-8055}:8055"
+    volumes:
+      - directus-uploads:/directus/uploads
+      - directus-extensions:/directus/extensions
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  directus-uploads:
+  directus-extensions:

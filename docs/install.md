@@ -11,9 +11,9 @@ built now; see the [roadmap](roadmap.md).
 |---|---|---|---|
 | [From source](#from-source) | `git clone` and `pip install -e engine` | contributors and early testers | **Available now** |
 | Python package | `pipx install newspilot`, `uv tool install newspilot` or `pip install newspilot` | Python users, servers without Docker | Planned: first release |
-| Docker image | `docker pull ghcr.io/newspilot/newspilotai:<version>` | most self-hosters | Planned: first release |
-| Docker Compose | `docker compose up -d` (engine and PostgreSQL together) | a single-server install | [Development database](#a-development-database-with-docker) **available now**; full stack planned: first release |
-| One-click templates | a "Deploy" button for Coolify, then Railway, Render and DigitalOcean | publishers who do not want a terminal | Planned |
+| Docker image | `docker build -t newspilotai .` now; `docker pull ghcr.io/newspilot/newspilotai:<version>` from the first release | most self-hosters | **Available now** (build it); published images: first release |
+| Docker Compose | `docker compose -f deploy/compose/docker-compose.yml up -d` (engine, PostgreSQL and Directus) | a single-server install | **Available now** ([`deploy.md`](deploy.md)) |
+| One-click templates | Coolify (`deploy/coolify/newspilotai.yaml`), then Railway, Render and DigitalOcean | publishers who do not want a terminal | Coolify: from the Git repository now, the template after the first release; others planned |
 | Dev container / Codespaces | "Open in GitHub Codespaces" | trying it, or contributing, without installing anything | Planned |
 | Helm chart | `helm install` | Kubernetes operators | Later, if there is demand |
 

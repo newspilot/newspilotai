@@ -1,0 +1,8 @@
+# Only engine/ is needed to build the image.
+*
+!engine/pyproject.toml
+!engine/README.md
+!engine/src/
+**/__pycache__
+**/*.pyc
+**/.env

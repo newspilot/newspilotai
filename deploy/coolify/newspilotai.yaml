@@ -1,0 +1,130 @@
+# documentation: https://github.com/newspilot/newspilotai/blob/main/docs/deploy.md
+# slogan: Human-approved, source-cited news automation, with Directus and a built-in website.
+# tags: news, publishing, cms, directus, ai
+# port: 8000
+#
+# Coolify template: New resource > Docker Compose Empty, paste this file, then fill NEWSPILOT_MASTER_KEY
+# (openssl rand -hex 32) and the Directus admin email. Coolify makes the passwords and the two addresses.
+# It uses the published image (ghcr.io/newspilot/newspilotai); until the first release, deploy the Git repository
+# with deploy/compose/docker-compose.yml instead (docs/deploy.md).
+
+x-engine: &engine
+  image: ghcr.io/newspilot/newspilotai:latest
+  restart: unless-stopped
+  environment:
+    - NEWSPILOT_DATABASE_URL=postgresql://newspilot_app:${SERVICE_PASSWORD_NPAPP}@postgres:5432/newspilot
+    - NEWSPILOT_MIGRATION_DATABASE_URL=postgresql://newspilot_owner:${SERVICE_PASSWORD_NPOWNER}@postgres:5432/newspilot
+    - NEWSPILOT_MASTER_KEY=${NEWSPILOT_MASTER_KEY:?}
+    - NEWSPILOT_OPENROUTER_API_KEY=${NEWSPILOT_OPENROUTER_API_KEY:-}
+    - NEWSPILOT_EXA_API_KEY=${NEWSPILOT_EXA_API_KEY:-}
+    - FORWARDED_ALLOW_IPS=*
+
+services:
+  postgres:
+    image: postgres:16.16-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${SERVICE_PASSWORD_POSTGRES}
+      - NEWSPILOT_OWNER_PASSWORD=${SERVICE_PASSWORD_NPOWNER}
+      - NEWSPILOT_APP_PASSWORD=${SERVICE_PASSWORD_NPAPP}
+      - DIRECTUS_DB_PASSWORD=${SERVICE_PASSWORD_DIRECTUSDB}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - type: bind
+        source: ./initdb/10-roles.sh
+        target: /docker-entrypoint-initdb.d/10-roles.sh
+        content: |
+          #!/bin/sh
+          # Runs once, when the database volume is first created. Passwords come from the container environment (.env), never
+          # from this file. Creates:
+          # - newspilot_owner: owns the engine's tables and runs migrations;
+          # - newspilot_app: what the engine connects as (row-level security applies to it);
+          # - directus: owns Directus's own database.
+          set -eu
+
+          psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" \
+            -v owner_pw="$NEWSPILOT_OWNER_PASSWORD" -v app_pw="$NEWSPILOT_APP_PASSWORD" \
+            -v directus_pw="$DIRECTUS_DB_PASSWORD" <<'SQL'
+          CREATE ROLE newspilot_owner LOGIN PASSWORD :'owner_pw';
+          CREATE ROLE newspilot_app LOGIN PASSWORD :'app_pw' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+          CREATE DATABASE newspilot OWNER newspilot_owner;
+          REVOKE ALL ON DATABASE newspilot FROM PUBLIC;
+          GRANT CONNECT ON DATABASE newspilot TO newspilot_app;
+          CREATE ROLE directus LOGIN PASSWORD :'directus_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          CREATE DATABASE directus OWNER directus;
+          REVOKE ALL ON DATABASE directus FROM PUBLIC;
+          SQL
+
+          psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname newspilot <<'SQL'
+          REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+          ALTER SCHEMA public OWNER TO newspilot_owner;
+          SQL
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d newspilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    <<: *engine
+    command: ["db", "upgrade"]
+    restart: "no"
+    exclude_from_hc: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    <<: *engine
+    command: ["worker", "run"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    <<: *engine
+    command: ["serve", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      - SERVICE_FQDN_WEB_8000
+      - NEWSPILOT_DATABASE_URL=postgresql://newspilot_app:${SERVICE_PASSWORD_NPAPP}@postgres:5432/newspilot
+      - NEWSPILOT_MIGRATION_DATABASE_URL=postgresql://newspilot_owner:${SERVICE_PASSWORD_NPOWNER}@postgres:5432/newspilot
+      - NEWSPILOT_MASTER_KEY=${NEWSPILOT_MASTER_KEY:?}
+      - NEWSPILOT_OPENROUTER_API_KEY=${NEWSPILOT_OPENROUTER_API_KEY:-}
+      - NEWSPILOT_EXA_API_KEY=${NEWSPILOT_EXA_API_KEY:-}
+      - FORWARDED_ALLOW_IPS=*
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  directus:
+    image: directus/directus:12.6.1
+    restart: unless-stopped
+    environment:
+      - SERVICE_FQDN_DIRECTUS_8055
+      - DB_CLIENT=pg
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_DATABASE=directus
+      - DB_USER=directus
+      - DB_PASSWORD=${SERVICE_PASSWORD_DIRECTUSDB}
+      - SECRET=${SERVICE_PASSWORD_64_DIRECTUSSECRET}
+      - ADMIN_EMAIL=${DIRECTUS_ADMIN_EMAIL:?}
+      - ADMIN_PASSWORD=${SERVICE_PASSWORD_DIRECTUSADMIN}
+      - PUBLIC_URL=${SERVICE_FQDN_DIRECTUS}
+    volumes:
+      - directus-uploads:/directus/uploads
+      - directus-extensions:/directus/extensions
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  directus-uploads:
+  directus-extensions:
