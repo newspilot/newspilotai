@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% from "_icons.html" import icon %}{% block title %}Sign in{% endblock %}
+{% block bare %}
+<div class="card" style="max-width:420px;margin:72px auto">
+  <div class="card-head"><span class="card-ico">{{ icon("user", 20) }}</span><div><h2>Sign in</h2><p>The admin panel of this site.</p></div></div>
+  <form class="card-body" method="post" action="/admin/login?next={{ next | urlencode }}">
+    <div class="field"><label for="email">Email</label><input id="email" type="email" name="email" autocomplete="username" required></div>
+    <div class="field"><label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required></div>
+    <button class="primary" style="width:100%">Sign in</button>
+    <p class="help">No account? Ask an admin of this site to add you.</p>
+  </form>
+</div>
+{% endblock %}

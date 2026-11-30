@@ -1,0 +1,31 @@
+{#- One settings card's fields: used by the settings pages and the setup wizard. -#}
+{%- from "_field.html" import field -%}
+{%- macro card_fields(v, palettes) -%}
+{% set c = v.card %}
+{% for name, label, help, value in v.tenant %}<div class="field"><label for="t-{{ name }}">{{ label }}</label><input id="t-{{ name }}" type="text" name="{{ name }}" value="{{ value }}" maxlength="300"{% if name == "name" %} required{% endif %}><p class="help">{{ help }}</p></div>{% endfor %}
+{% if c.publish_mode %}
+<div class="field"><label for="publish_mode">Who approves final articles</label>
+  <select id="publish_mode" name="publish_mode">
+    <option value="human"{% if v.mode == "human" %} selected{% endif %}>A person, in Directus (recommended)</option>
+    <option value="auto"{% if v.mode == "auto" %} selected{% endif %}>Auto-publish after every check passes</option>
+  </select>
+  <p class="help">For the whole site; a category can differ (Categories &amp; authors). Auto-published articles are labelled "not reviewed by an editor", and a person still approves each story idea.</p></div>
+{% endif %}
+{% if c.look %}
+<div class="field"><label for="logo">Logo</label>
+  {% if v.logo %}<p class="help" style="margin:0 0 8px"><span class="pill ok">logo saved</span> <label class="check" style="display:inline-flex;font-weight:500"><input type="checkbox" name="remove_logo" value="1"> Remove it</label></p>{% endif %}
+  <input id="logo" type="file" name="logo" accept="image/png,image/jpeg,image/webp">
+  <p class="help">PNG, JPEG or WebP, under 2 MB; a wide logo about 400 pixels across works well. Kept in Directus Files. Without one, the site's name is shown.</p></div>
+<fieldset class="field" style="border:0;padding:0;margin:0 0 18px"><legend style="font-weight:600;font-size:.92rem;margin-bottom:8px">Colour scheme</legend>
+  {% set known = palettes | map(attribute=1) | list %}
+  <div class="swatches">{% for name, hex in palettes %}<label class="swatch"><input type="radio" name="palette" value="{{ hex }}"{% if v.accent == hex %} checked{% endif %}><span class="dot" style="background:{{ hex }}"></span>{{ name }}</label>{% endfor %}
+  <label class="swatch"><input type="radio" name="palette" value="custom"{% if v.accent not in known %} checked{% endif %}><span class="dot" style="background:{{ v.accent }}"></span>Your own</label></div>
+  <label for="accent_custom" style="margin-top:10px">Your own colour (hex)</label><input id="accent_custom" type="text" name="accent_custom" value="{{ v.accent if v.accent not in known else '' }}" placeholder="#1a56db" style="max-width:180px">
+  <p class="help">Used for links and highlights. Text on it is made black or white, whichever is easier to read; dark mode gets a lighter shade automatically.</p></fieldset>
+{% endif %}
+{% for d, value in v.fields %}
+  {% if d.kind == "choice" %}
+  <div class="field"><label for="{{ d.key }}">{{ d.label }}</label><select id="{{ d.key }}" name="{{ d.key }}">{% for val, label in d.choices %}<option value="{{ val }}"{% if value == val %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><p class="help">{{ d.help }}</p></div>
+  {% else %}{{ field(d, value) }}{% endif %}
+{% endfor %}
+{%- endmacro %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_card.html" import card_fields %}{% from "_icons.html" import card_head %}{% from "_page.html" import head, save %}{% block title %}{{ title }}{% endblock %}
+{% block main %}
+{{ head(title, subtitle) }}
+<div class="grid">
+{% for v in cards %}{% set c = v.card %}
+<form class="card" method="post"{% if c.look %} enctype="multipart/form-data"{% endif %}>{% include "_csrf.html" %}<input type="hidden" name="card" value="{{ c.id }}">
+  {{ card_head(c.icon, c.title, c.subtitle) }}
+  <div class="card-body">{{ card_fields(v, palettes) }}</div>
+  {{ save(saved, c.id) }}
+</form>
+{% endfor %}
+</div>
+{% endblock %}

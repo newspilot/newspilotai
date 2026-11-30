@@ -18,6 +18,8 @@ On each pass, for each site:
    holds the article after three tries.
 7. **Images**: a licensed photo, else a labelled AI illustration, for each checked article; and the backfill, which
    looks again for a real photo (newspilot.images).
+   Between drafting and the check, **links** to the site's own published articles are added (newspilot.linking);
+   after publishing, older articles get **backlinks** to new ones.
 8. **Publish** to the site's Directus: a checked article becomes a draft there for an editor (or is published in
    auto mode), and what editors did in Directus is picked up (newspilot.directus). Before scouting, the site's
    categories and authors are read from Directus every directus.CMS_SYNC_MINUTES.
@@ -45,7 +47,20 @@ from sqlalchemy import func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from newspilot import audit, directus, drafting, gate, images, research, scoring, scout, settings, slack
+from newspilot import (
+    audit,
+    directus,
+    drafting,
+    gate,
+    images,
+    indexnow,
+    linking,
+    research,
+    scoring,
+    scout,
+    settings,
+    slack,
+)
 from newspilot.db.models import Article, ArticleCheck, Lead, TenantSchedule
 from newspilot.tenancy import TenantContext, active_tenant_ids, tenant_session
 
@@ -184,6 +199,25 @@ def _images(sessions, ctx, deps: Deps, run: SiteRun) -> None:
         if n:
             run.count(f"images_{name}", n)
     run.errors.extend(result.errors)
+
+
+def _links(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    result = linking.forward(sessions, ctx)
+    if result.forward:
+        run.count("links_added", result.forward)
+
+
+def _backlinks(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    result = linking.backlinks(sessions, ctx, cms_factory=deps.cms, store=deps.secrets)
+    if result.backlinks:
+        run.count("backlinks_added", result.backlinks)
+    run.errors.extend(result.errors)
+
+
+def _indexnow(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    sent = indexnow.run(sessions, ctx)
+    if sent:
+        run.count("indexnow_urls", sent)
 
 
 def _publish(sessions, ctx, deps: Deps, run: SiteRun) -> None:
@@ -332,9 +366,12 @@ STEPS: list[tuple[str, Callable]] = [
     ("notify", _notify),
     ("research", _research),
     ("draft", _draft),
+    ("links", _links),
     ("check", _check),
     ("images", _images),
     ("publish", _publish),
+    ("backlinks", _backlinks),
+    ("indexnow", _indexnow),
 ]
 
 

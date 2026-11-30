@@ -77,12 +77,15 @@ def create_app(
             )
         return Response(status_code=200, background=BackgroundTask(slack.follow_up, outcome, client_factory))
 
+    from newspilot.admin.app import create_routes as admin_routes
     from newspilot.website.app import create_routes
 
     return Starlette(
         routes=[
             Route("/healthz", healthz, methods=["GET"]),
             Route("/slack/{site}/interactions", slack_interactions, methods=["POST"]),
+            # The admin panel, at /admin on the site's own address.
+            *admin_routes(sessions, store=store, slack_factory=client_factory, cms_factory=cms_factory),
             # The built-in website: every other address, for the site whose domain the request is for.
             *create_routes(sessions, client_factory=cms_factory, store=store),
         ]

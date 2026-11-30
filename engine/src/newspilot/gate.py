@@ -31,7 +31,7 @@ from typing import Any, Protocol
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from newspilot import audit, leads, quality, research, settings, workflow
+from newspilot import audit, leads, linking, quality, research, settings, workflow
 from newspilot.db.models import Article, ArticleCheck, ArticleRevision, Tenant
 from newspilot.tenancy import TenantContext, is_human, tenant_session
 
@@ -179,7 +179,12 @@ def check_article(
         except ValueError:
             continue
 
+    with tenant_session(sessions, ctx) as s:
+        own = linking.own_link(s, ctx.tenant_id)  # internal links (newspilot.linking) survive a fix too
+
     def allow(url: str) -> bool:
+        if own(url):
+            return True
         try:
             return leads.normalize_url(url) in allowed
         except ValueError:

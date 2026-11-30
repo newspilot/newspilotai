@@ -1,0 +1,6 @@
+{#- SPDX-License-Identifier: AGPL-3.0-only -#}
+{% extends "base.html" %}
+{% block main %}<article class="narrow"><h1>About {{ site.name }}</h1>
+<div class="body">{% for para in site.about.split("\n") if para.strip() %}<p>{{ para }}</p>{% endfor %}</div>
+<p class="meta">Published by {{ site.publisher }}{% if site.contact %} · {% if "@" in site.contact and " " not in site.contact %}<a href="mailto:{{ site.contact }}">{{ site.contact }}</a>{% else %}{{ site.contact }}{% endif %}{% endif %}</p>
+</article>{% endblock %}

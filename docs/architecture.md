@@ -218,6 +218,35 @@ before it goes to Directus.
 - **Never blocking:** an article is sent once its first search has run, or after 30 minutes. A failing image step
   never stops publishing.
 
+## The admin panel
+
+`newspilot.admin` adds `/admin` to `newspilot serve`, on each site's own address ([`admin.md`](admin.md)).
+
+- **Accounts:** `panel_users` and `panel_sessions`, scoped to the site by row-level security. Passwords are scrypt
+  hashes, and only a hash of each session token is stored.
+- **Requests:** every change is checked for the session's CSRF token and the same origin.
+- **Who did it:** changes are made as `user:panel:<id>`, a person, so they pass the same rules as the command line
+  (for example, only a person may change publishing modes or approve a story idea) and are audited under their
+  name.
+- **Settings:** the settings page shows only settings with `panel=True`, in the sections the site owner chose
+  (`admin.app.SECTIONS`). A test checks that every one has a place, and that hidden ones never appear.
+
+## Internal links and IndexNow
+
+`newspilot.linking`:
+- **Forward links:** links a new draft to the site's live articles whose headline it mentions, as an
+  `internal_links` revision before the quality check. The gate's fixer keeps such links.
+- **Backlinks:** after publishing, up to three older live articles get a link to the new one. That is the one change
+  the engine may make to a live article without a new review, under these rules:
+  - `workflow.add_link_revision()` refuses any change but added links to the site's own articles;
+  - a `links_added` decision carries the previous approval forward, so the reader label stays the same;
+  - the database checks again that title, standfirst and words are identical apart from link tags
+    (`newspilot_text_without_links`);
+  - Directus is updated in the same transaction.
+
+`newspilot.indexnow` sends the addresses of articles published, changed or taken down to IndexNow. The website
+serves the key at `/<key>.txt`.
+
 ## The built-in website
 
 `newspilot.website` adds the website's routes to `newspilot serve` ([`website.md`](website.md)).

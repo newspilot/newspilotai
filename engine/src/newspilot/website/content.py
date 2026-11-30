@@ -34,8 +34,8 @@ STORY_FIELDS = (
     "author.expertise,author.credentials,author.previously"
 )
 PERSON_FIELDS = "id,name,slug,role,description,image,location,experience,alumni_of,expertise,credentials,previously"
-RESERVED = {"author", "tag", "search", "legal", "media", "article", "feed.xml", "sitemap.xml", "news-sitemap.xml",
-            "robots.txt", "llms.txt", "healthz", "slack", "static", "favicon.ico"}  # fmt: skip
+RESERVED = {"about", "admin", "author", "tag", "search", "legal", "media", "article", "feed.xml", "sitemap.xml",
+            "news-sitemap.xml", "robots.txt", "llms.txt", "healthz", "slack", "static", "favicon.ico"}  # fmt: skip
 
 
 def slugify(text: str) -> str:

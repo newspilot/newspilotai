@@ -22,7 +22,8 @@
 {% if schema %}<script type="application/ld+json">{{ schema | tojson }}</script>{% endif %}
 <style>
 :root{--accent:{{ site.theme.accent }};--on-accent:{{ site.theme.on_accent }};--bg:#ffffff;--fg:#1b1b1f;--muted:#5d5d66;--line:#e3e3e8;--card:#f6f6f8;--link:var(--accent);
---font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Ubuntu,Cantarell,"Helvetica Neue",Arial,sans-serif;--serif:Georgia,"Iowan Old Style","Noto Serif",serif}
+--font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Ubuntu,Cantarell,"Helvetica Neue",Arial,sans-serif;--head:{{ site.fonts.head | safe }};--serif:{{ site.fonts.text | safe }}}
+h1,h2,h3,.brand{font-family:var(--head)}
 @media (prefers-color-scheme:dark){:root{--bg:#121216;--fg:#ececf1;--muted:#a3a3ad;--line:#2c2c34;--card:#1c1c22;--link:{{ site.theme.accent_dark }}}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 var(--font)}
@@ -75,8 +76,8 @@ footer.bottom{border-top:1px solid var(--line);padding:28px 0;color:var(--muted)
 </div></header>
 <main id="main"><div class="wrap">{% block main %}{% endblock %}</div></main>
 <footer class="bottom"><div class="wrap">
-  <nav aria-label="About">{% for p in legal %}<a href="/legal/{{ p.slug }}">{{ p.title }}</a>{% endfor %}<a href="/feed.xml">RSS</a></nav>
-  <p>{% if site.footer %}{{ site.footer }}{% else %}© {{ site.publisher }}{% endif %}</p>
+  <nav aria-label="About">{% if site.about %}<a href="/about">About</a>{% endif %}{% for p in legal %}<a href="/legal/{{ p.slug }}">{{ p.title }}</a>{% endfor %}<a href="/feed.xml">RSS</a></nav>
+  <p>{% if site.footer %}{{ site.footer }}{% else %}© {{ site.publisher }}{% endif %}{% if site.contact %} · {% if "@" in site.contact and " " not in site.contact %}<a href="mailto:{{ site.contact }}">{{ site.contact }}</a>{% else %}{{ site.contact }}{% endif %}{% endif %}</p>
 </div></footer>
 </body>
 </html>

@@ -1,0 +1,73 @@
+{#- SPDX-License-Identifier: AGPL-3.0-only -#}
+{%- from "_icons.html" import icon -%}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{% block title %}Admin{% endblock %} · {{ site_name or "NewsPilot AI" }}</title>
+<style>
+:root{--bg:#f6f6f9;--panel:#fff;--side:#fff;--fg:#1c1b22;--muted:#6b6a76;--line:#e6e5ec;--accent:#5b2fd6;--accent-soft:#efeafd;--on:#fff;--hover:#f2f1f6;--bad:#b3261e;--bad-soft:#fdecea;--ok:#146c2e;--ok-soft:#e7f5ec;--font:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#131218;--panel:#1c1b23;--side:#18171e;--fg:#ecebf2;--muted:#a3a1ae;--line:#2d2b36;--accent:#a78bfa;--accent-soft:#2c2442;--on:#17112a;--hover:#24222d;--bad:#f2b8b5;--bad-soft:#3a1d1c;--ok:#8fd19e;--ok-soft:#173022}}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--fg);font:15px/1.5 var(--font)}
+a{color:var(--accent)}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.ico{flex:none;display:block}
+.shell{display:grid;grid-template-columns:244px 1fr;min-height:100vh}
+aside{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow-y:auto}
+.who{display:flex;gap:10px;align-items:center;padding:18px 18px 14px}.who .mark{width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--on);display:grid;place-items:center;font-weight:700}
+.who b{display:block;font-size:.95rem;line-height:1.2}.who span{color:var(--muted);font-size:.8rem;text-transform:capitalize}
+nav.side{padding:4px 10px 16px;flex:1}nav.side h3{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:18px 10px 6px;font-weight:600}
+nav.side a{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;color:var(--fg);text-decoration:none;font-weight:500;margin:1px 0}
+nav.side a .ico{color:var(--muted)}nav.side a:hover{background:var(--hover)}nav.side a[aria-current]{background:var(--hover);font-weight:600}nav.side a[aria-current] .ico{color:var(--accent)}
+.side-foot{padding:14px 18px 18px;color:var(--muted);font-size:.78rem;border-top:1px solid var(--line)}
+.side-foot form{margin-top:10px}.side-foot .row{gap:6px}
+main{padding:32px 48px 64px;max-width:1240px;width:100%}
+.page-head h1{font-size:1.6rem;margin:0 0 4px;letter-spacing:-.01em}.page-head p{color:var(--muted);margin:0 0 24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:20px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:0 0 20px}.grid .card{margin:0}
+.card-head{display:flex;gap:14px;align-items:flex-start;padding:16px 22px;border-bottom:1px solid var(--line)}
+.card-ico{width:36px;height:36px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
+.card-head h2{font-size:1rem;margin:0}.card-head p{color:var(--muted);font-size:.88rem;margin:2px 0 0}
+.card-body{padding:18px 22px}.card-foot{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:0 22px 20px}.card-foot .rule{flex:1;border-top:1px solid var(--line)}
+.help{color:var(--muted);font-size:.86rem;margin:6px 0 0}.muted{color:var(--muted)}
+label{font-weight:600;display:block;margin-bottom:6px;font-size:.92rem}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=url],select,textarea{font:inherit;width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--fg)}
+textarea{min-height:90px;resize:vertical}.field{margin:0 0 18px}.check{display:flex;gap:10px;align-items:flex-start;font-weight:600}.check input{margin-top:4px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font:inherit;font-weight:600;padding:8px 16px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}
+button:hover{background:var(--hover)}button.primary{background:var(--accent);color:var(--on);border-color:var(--accent)}button.primary:hover{filter:brightness(1.08)}button.danger{color:var(--bad)}button.small{padding:5px 11px;font-size:.88rem}
+table{border-collapse:collapse;width:100%;font-size:.93rem}th{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}
+.notice{border-radius:10px;padding:10px 14px;margin:0 0 18px;font-weight:500}.notice.ok{background:var(--ok-soft);color:var(--ok)}.notice.bad{background:var(--bad-soft);color:var(--bad)}
+.saved{color:var(--ok);font-weight:600;font-size:.9rem}
+.pill{font-size:.78rem;border-radius:999px;padding:2px 9px;background:var(--hover);color:var(--muted);white-space:nowrap}.pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;margin-bottom:20px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}.stat b{display:block;font-size:1.7rem}.stat span{color:var(--muted);font-size:.88rem}
+.list-item{padding:16px 22px;border-bottom:1px solid var(--line)}.list-item:last-child{border-bottom:0}.list-item h3{margin:0 0 4px;font-size:1rem}
+.swatches{display:flex;flex-wrap:wrap;gap:8px}.swatch{display:inline-flex;align-items:center;gap:6px;font-weight:500;border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 8px;margin:0;cursor:pointer}.swatch input{margin:0}.dot{width:16px;height:16px;border-radius:50%;display:inline-block}
+.steps{display:flex;gap:8px;flex-wrap:wrap;list-style:none;padding:0;margin:0 0 20px}.steps li{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--muted);font-size:.9rem}.steps li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--hover);font-weight:700;font-size:.8rem}.steps li.now{color:var(--fg);border-color:var(--accent)}.steps li.now span{background:var(--accent);color:var(--on)}.steps li.done span{background:var(--ok-soft);color:var(--ok)}
+.skip{position:absolute;left:-9999px}.skip:focus{left:16px;top:8px;background:var(--panel);padding:8px;z-index:9}
+.inline{display:inline}code{font-size:.88em;background:var(--hover);padding:1px 5px;border-radius:5px}
+@media (max-width:900px){.shell{grid-template-columns:1fr}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}nav.side{display:flex;gap:4px;overflow-x:auto;padding:0 10px 10px;flex-wrap:nowrap}nav.side h3{display:none}nav.side a{white-space:nowrap}.side-foot p{display:none}.side-foot{border:0;padding:0 18px 12px}main{padding:22px 16px 48px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+{% if signed %}
+<div class="shell">
+<aside>
+  <div class="who"><span class="mark" aria-hidden="true">{{ (site_name or "N")[:1] | upper }}</span><div><b>{{ site_name }}</b><span>{{ signed.role }}</span></div></div>
+  <nav class="side" aria-label="Admin">{% for group, items in nav %}{% if items %}{% if group %}<h3>{{ group }}</h3>{% endif %}{% for p, label, ico in items %}<a href="{{ p }}"{% if path == p %} aria-current="page"{% endif %}>{{ icon(ico) }}{{ label }}</a>{% endfor %}{% endif %}{% endfor %}</nav>
+  <div class="side-foot"><p>Settings are saved in the database and apply on the worker's next pass.</p>
+    <div class="row"><a href="/admin/account">{{ signed.name }}</a><form class="inline" method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{ signed.csrf }}"><button class="small">Sign out</button></form></div></div>
+</aside>
+<main id="main">
+{% if saved == "1" %}<p class="notice ok" role="status">Saved.</p>{% elif saved == "setup" %}<p class="notice ok" role="status">Your site is set up. Change any of it later, on Site &amp; website.</p>{% endif %}
+{% if notice %}<p class="notice ok" role="status">{{ notice }}</p>{% endif %}
+{% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+{% block main %}{% endblock %}
+</main>
+</div>
+{% else %}
+<main id="main" style="margin:0 auto">{% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}{% block bare %}{% endblock %}</main>
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% from "_icons.html" import icon, card_head %}{% from "_page.html" import head %}{% block title %}Dashboard{% endblock %}
+{% block main %}
+{{ head("Dashboard", "What the site is doing now, and anything that needs you.") }}
+<div class="stats">{% for label, n in numbers %}<div class="stat"><b>{{ n }}</b><span>{{ label }}</span></div>{% endfor %}</div>
+<div class="grid">
+{% if problems %}<section class="card">{{ card_head("alert", "Needs attention", "Fix these so articles keep flowing.") }}<div class="card-body"><ul style="margin:0;padding-left:1.1em">{% for p in problems %}<li style="margin:0 0 6px">{{ p }}</li>{% endfor %}</ul></div></section>{% endif %}
+<section class="card">{{ card_head("activity", "The worker", "Scouting, research, drafting, checks and publishing, pass after pass.") }}<div class="card-body">
+{% if sched and sched.last_run_at %}<p style="margin-top:0">Last pass: <time datetime="{{ sched.last_run_at.isoformat() }}">{{ sched.last_run_at.strftime('%Y-%m-%d %H:%M') }} UTC</time></p><p class="muted" style="margin-bottom:0">{{ sched.last_run_note }}</p>
+{% else %}<p style="margin:0">The worker has not run for this site yet. Start it with <code>newspilot worker run</code>.</p>{% endif %}</div></section>
+</div>
+{% endblock %}

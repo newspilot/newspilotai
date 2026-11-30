@@ -15,7 +15,7 @@ from typing import Any
 
 from newspilot.llm.stages import MODEL_ID, STAGES
 
-KINDS = ("int", "bool", "text", "int_map", "model")
+KINDS = ("int", "bool", "text", "choice", "int_map", "model")
 # site: the site owner sees and changes it. operator: whoever runs the installation (on a self-hosted install that is
 # the site owner too; on the hosted service it is NewsPilot AI, and customers do not see it).
 SCOPES = ("site", "operator")
@@ -42,6 +42,11 @@ class SettingDef:
     maximum: int | None = None
     scope: str = "site"
     level: str = "basic"
+    # Shown in the admin panel. A few settings are left out on purpose (the site owner chose a short panel); they keep
+    # their defaults and can still be changed with `newspilot setting set`.
+    panel: bool = True
+    # For choice settings: (value, label) pairs.
+    choices: tuple[tuple[str, str], ...] = ()
     # For text settings: a regular expression the whole value must match, and how to describe it in an error.
     pattern: str | None = None
     pattern_hint: str = ""
@@ -65,6 +70,11 @@ class SettingDef:
             if text in ("0", "false", "no"):
                 return False
             raise InvalidSettingError(f"{self.key}: expected yes or no, got {value!r}")
+        if self.kind == "choice":
+            text = str(value).strip()
+            if text not in {v for v, _ in self.choices}:
+                raise InvalidSettingError(f"{self.key}: choose one of {', '.join(v for v, _ in self.choices)}")
+            return text
         if self.kind == "text":
             text = str(value).strip()
             if self.pattern and not re.fullmatch(self.pattern, text):
@@ -174,8 +184,8 @@ GROUPS: dict[str, tuple[str, str]] = {
         "readers. The policy applies whether pages are written by people, by AI or by both, and affected sites "
         "can lose rankings or receive a manual action.\n\n"
         "Fewer articles that each add something new (context, analysis, data, original reporting) are safer than "
-        "volume. A sensible approach is to start a new site slowly and raise a limit only while Search Console "
-        "shows your pages being indexed and no manual actions. These limits apply to new articles only. "
+        "volume. A sensible approach is to start a new site slowly, and raise a limit only while your pages are "
+        "being indexed and there are no manual actions. These limits apply to new articles only. "
         "Corrections and updates to articles already live are never delayed.",
     ),
 }
@@ -212,6 +222,8 @@ _DEFS = [
         help="How your articles should read, in your own words: tone, spelling, how you write dates, numbers, "
         "money and names, words to avoid. It is added to the writer's instructions. Leave empty for a clear, "
         "neutral news style.",
+        level="advanced",
+        panel=False,
     ),
     SettingDef(
         key="leads.daily_ideas",
@@ -222,6 +234,8 @@ _DEFS = [
         label="Story ideas per day sent for approval",
         help="The most story ideas to send to your editors in any 24 hours, best first. Empty means no limit: every "
         "idea that scores well enough is sent. Setting a number keeps the approval queue short.",
+        level="advanced",
+        panel=False,
     ),
     SettingDef(
         key="publish.daily_limit",
@@ -243,6 +257,7 @@ _DEFS = [
         label="New articles per day, by category",
         help="Limits for individual categories, as category=number pairs (for example: results=6, analysis=2). "
         "Categories not listed have no limit of their own. The site-wide limit still applies.",
+        panel=False,
     ),
     SettingDef(
         key="publish.source_daily_limit",
@@ -254,6 +269,7 @@ _DEFS = [
         label="New articles per day from one source outlet",
         help="The most new articles in any 24 hours whose lead came from the same outlet (website). Empty means "
         "no limit. Leaning heavily on one outlet's reporting is the pattern that looks most like republishing.",
+        panel=False,
     ),
     SettingDef(
         key="publish.min_gap_minutes",
@@ -349,6 +365,68 @@ _DEFS += [
         label="Shortest article (words)",
         help="A draft shorter than this gets one more attempt with more context from the sources. If it is still "
         "short, the article is held for an editor rather than padded.",
+    ),
+    SettingDef(
+        key="links.internal",
+        kind="bool",
+        default=True,
+        group="links",
+        label="Add links to your own articles",
+        help="New articles link to your published articles they mention, and older articles get a link to new ones "
+        "that they mention. Only existing words become links; the text is never changed otherwise.",
+    ),
+    SettingDef(
+        key="links.max_internal",
+        kind="int",
+        default=3,
+        minimum=1,
+        maximum=10,
+        group="links",
+        scope="operator",
+        level="advanced",
+        label="Most links to your own articles, per article",
+        help="A few well-chosen links help readers; many look like spam to readers and search engines. 3 is a good "
+        "start.",
+    ),
+    SettingDef(
+        key="indexnow.enabled",
+        kind="bool",
+        default=True,
+        group="website",
+        label="Tell search engines about new articles (IndexNow)",
+        help="When an article is published or changed on your website, Bing, Yandex and other IndexNow search "
+        "engines are told at once, so they visit it sooner. Needs your website's domain.",
+    ),
+    SettingDef(
+        key="slack.post_every_minutes",
+        kind="int",
+        default=None,
+        minimum=5,
+        maximum=24 * 60,
+        group="slack",
+        label="Send story ideas to Slack every … minutes",
+        help="Empty sends each idea as soon as it is scored. A number sends them together, at most once in that many "
+        "minutes, so editors can look at a batch at a time.",
+    ),
+    SettingDef(
+        key="site.about",
+        kind="text",
+        default="",
+        maximum=3000,
+        group="site",
+        label="About the site: what it is for",
+        help="A few sentences for readers: why the site exists, who is behind it and what it promises. Shown on the "
+        "website's About page and given to search engines as the publisher's description.",
+    ),
+    SettingDef(
+        key="website.font",
+        kind="choice",
+        default="mixed",
+        group="website",
+        label="Font style",
+        help="Classic: serif headlines and text, like a newspaper. Modern: clean sans-serif everywhere. Mixed: "
+        "sans-serif headlines with serif text, easy to read at length.",
+        choices=(("classic", "Classic (serif)"), ("modern", "Modern (sans-serif)"), ("mixed", "Mixed")),
     ),
     SettingDef(
         key="website.logo",

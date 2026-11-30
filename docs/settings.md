@@ -13,7 +13,7 @@ dressed up as settings. This page sets out where each kind of setting lives in N
 4. **Tuning knobs are operator settings**, not site settings. On a self-hosted install the operator is the
    site owner, so they can still change them. On the hosted service the operator is NewsPilot AI, and customers
    do not see them.
-5. **Connections, lists and people are not settings.** CMS, Slack and Search Console are connected through a
+5. **Connections, lists and people are not settings.** The CMS and Slack are connected through a
    "Connect" flow; sources, categories and authors are managed on their own pages.
 6. **Guardrails are not settings.** Human approval by default, fail-closed checks, the information-gain hold and
    image licensing cannot be switched off from a settings page.
@@ -21,37 +21,33 @@ dressed up as settings. This page sets out where each kind of setting lives in N
 Every setting is defined once in `engine/src/newspilot/settings_registry.py`, with its type, default, label, help
 text, `scope` (`site` or `operator`) and `level` (`basic` or `advanced`).
 
-## What site owners see
+## The admin panel
 
-**Site settings page.** About twelve basic settings, plus a few advanced ones behind a "More options" link.
+The open-source admin panel ([`admin.md`](admin.md)) shows a short, chosen set of settings, each with its help
+text. Everything else keeps its default and can still be changed with `newspilot setting set`. Search Console,
+analytics and Telegram are not part of the engine.
 
-| Group | Setting | Default | Status |
-|---|---|---|---|
-| Site | Name, address (URL) | set during setup | **built** (the tenant's name, and `newspilot tenant domain`) |
-| Website | Logo (an image in Directus) | the site's name | **built** (`website.logo`) |
-| Website | Accent colour | `#1a56db` | **built** (`website.accent`) |
-| Website (advanced) | Footer text | © the publisher | **built** (`website.footer`) |
-| Site | Language (a code such as `en`, `hi`, `pt-BR`) | `en` | **built** (`site.language`) |
-| Site | What the site covers, and for whom (one or two sentences; story ideas are scored against it) | empty | **built** (`site.audience`) |
-| Site | House style, in the owner's own words (optional; added to the writer's instructions) | empty | **built** (`site.house_style`) |
-| Site | Time zone | chosen during setup | planned |
-| Site | Publisher name and public contact (shown in the AI disclosure) | set during setup | stored on the tenant; page planned |
-| Publishing | Who approves the final text: a person, or auto-publish | a person | **built** (`tenants.publish_mode`) |
-| Publishing | New articles per day | no limit | **built** (`publish.daily_limit`) |
-| Publishing (advanced) | Minutes between new articles | no gap | **built** (`publish.min_gap_minutes`) |
-| Publishing (advanced) | New articles per day from one source outlet | no limit | **built** (`publish.source_daily_limit`) |
-| Story ideas | Story ideas per day sent for approval | no limit | **built** (`leads.daily_ideas`) |
-| Images | When no licensed photo is found: a labelled AI illustration, no image, or hold for an editor | labelled AI illustration | planned |
-| Links | Add links to the site's own related articles | on | planned |
+| Panel page | What is on it | Settings |
+|---|---|---|
+| Dashboard | What needs attention (for example a rejected key), counts of ideas and articles, the worker's last pass | – |
+| Story ideas | Shortlisted ideas with Approve, Urgent and Reject (the same as the Slack buttons, for sites without Slack) | – |
+| Publishing | Cards: schedule & approval (who approves final articles, articles per day, minimum gap); story filter (minimum score, Slack batch interval); internal links | `tenants.publish_mode`, `publish.daily_limit`, `publish.min_gap_minutes`, `leads.min_score`, `slack.post_every_minutes`, `links.internal`, `links.max_internal` |
+| Feeds & outlets | Feeds; outlet rules (allow, block, link only) and press images | – |
+| Categories & authors | Add a category (created in Directus); the default author; each category's author (several may share one) and approval mode | – |
+| Site & website | Cards: site (name, language, publisher, public contact); about (what the site covers, what it is for); look (logo upload, colour scheme, font style); website (footer, IndexNow) | `site.language`, `site.audience`, `site.about`, `website.logo`, `website.accent`, `website.font`, `website.footer`, `indexnow.enabled` |
+| Connections | Directus (address and token), Slack (channel, tokens, a test message), the website's domain | `directus.url`, `slack.channel` |
+| AI & keys | OpenRouter and Exa keys, stored encrypted and never shown again | – |
+| Models | The model for each step | `models.*` |
+| People | Who can sign in; admins and editors | – |
+| Advanced | Cards: quality gate, originality, scouting | `quality.min_score`, `info_gain.min`, `draft.min_words`, `quality.max_copy_run`, `quality.max_quote_words`, `schedule.scout_minutes`, `scout.max_age_hours` |
 
-**Other pages** (lists and people, not settings):
+**First-run wizard.** After the first admin signs in, `/admin/setup` asks for the site's name, language, publisher
+and contact; what the site covers and what it is for; the Directus connection; the logo, colour scheme and font; and
+the categories. Every step can be skipped, and everything it asks can be changed later on the pages above.
 
-| Page | What is on it |
-|---|---|
-| Connections | Where to publish (open source: Directus, which the built-in website shows; the hosted service adds WordPress, Ghost and Webflow), Slack, Google Search Console, and later email and social channels. Each uses a "Connect" flow that checks the connection. Directus is **built**: the setting `directus.url` and the secret `directus.token` (see [`directus.md`](directus.md)). Slack is **built**: the secrets `slack.bot_token` and `slack.signing_secret`, and the setting `slack.channel` (see [`slack.md`](slack.md)). |
-| Sources | Feeds and sites to watch, and outlets to avoid. |
-| Categories and authors | The site's real categories (synced from its CMS). Each one has its approval mode (person or auto), an optional daily limit (`publish.category_daily_limits`) and the author who writes it. |
-| Team | Who can approve stories and articles. |
+**Not in the panel** (on purpose, to keep it short; defaults apply): house style (`site.house_style`, empty), story
+ideas per day (`leads.daily_ideas`, no limit), articles per day per category (`publish.category_daily_limits`, no
+limit) and per source outlet (`publish.source_daily_limit`, no limit).
 
 ## Operator settings
 
@@ -69,6 +65,7 @@ NewsPilot AI chooses the models and tests them against each other.
 | `quality.max_quote_words` | The longest quotation allowed, in words | `30` |
 | `draft.min_words` | A shorter draft gets one more attempt with more context; if still short, it is held for an editor | `400` |
 | `leads.min_score` | Story ideas scoring below this (0 to 10) are skipped rather than sent to editors | `6` |
+| `links.max_internal` | The most links to the site's own articles in one article | `3` |
 | `models.score` | Model that rates new story ideas and suggests a category (in batches) | `deepseek/deepseek-v4.1-flash-1017` |
 | `models.draft` | Model that writes the article from the research pack | `openai/gpt-6-luna-pro` |
 | `models.rewrite` | Model that edits the draft into the house style | `anthropic/claude-haiku-5.5` |
@@ -99,19 +96,19 @@ can replace this whole mechanism with its own model router (`NEWSPILOT_MODEL_ROU
 | `lead_scoring_enabled`, `lead_min_score`, `lead_max_per_run`, `lead_max_age_hours`, `lead_index_focus` | 5 | One basic setting, **story ideas per day**. Scoring and freshness are automatic. |
 | `info_gain_mode`, `info_gain_min` | 2 | **Guardrail, always on.** The threshold is an operator setting. |
 | `quality_mode`, `quality_min_score`, `quality_max_rounds` | 3 | **Guardrail, always on.** Thresholds are operator settings. |
-| `ai_image_fallback` | 1 | One basic setting: **when no licensed photo is found** |
+| `ai_image_fallback` | 1 | Automatic: a labelled AI illustration, then the backfill looks for a licensed photo ([`images.md`](images.md)) |
 | `body_image_enabled`, `image_backfill_*` (3), `image_upsize_batch` | 5 | Automatic |
-| `interlink_enabled` | 1 | One basic setting: **add internal links** |
-| `interlink_max_links`, `interlink_batch`, `interlink_llm_check`, `max_outbound_links`, `index_boost_*` (3) | 7 | Automatic (operator settings) |
+| `interlink_enabled` | 1 | `links.internal` (panel) |
+| `interlink_max_links`, `interlink_batch`, `interlink_llm_check`, `max_outbound_links`, `index_boost_*` (3) | 7 | `links.max_internal`; the rest automatic. The index boost needed Search Console and is removed. |
 | `broken_links_mode` | 1 | Automatic: broken links are reported and fixed |
 | `key_facts_enabled` | 1 | Part of the story format in the site profile |
 | `story_updates_enabled`, `story_update_days` | 2 | Automatic: follow-ups update the existing story |
-| `gsc_property`, `gsc_service_account_json` | 2 | **Connections**: Google Search Console |
-| `gsc_mode`, `gsc_rewrites_per_day`, `gsc_min_impressions`, `gsc_prune_min_site_clicks`, `index_check_*` (2) | 6 | Automatic reports. Title rewrites and pruning come later, as an opt-in feature with a single switch. |
+| `gsc_property`, `gsc_service_account_json` | 2 | **Removed.** No Search Console in the engine. |
+| `gsc_mode`, `gsc_rewrites_per_day`, `gsc_min_impressions`, `gsc_prune_min_site_clicks`, `index_check_*` (2) | 6 | **Removed.** No Search Console or analytics in the engine. New and changed articles are announced with IndexNow instead (`indexnow.enabled`). |
 | `refresh_*` (5), `quality_backfill_per_day` | 6 | Later, as one opt-in feature ("refresh older articles"). Off until then. |
 | `newsletter_*` (7) | 7 | Later, as a feature with two settings (on or off, and the day). The sender is set in **Connections**. |
 | `smtp_host`, `smtp_port`, `smtp_user`, `smtp_password` | 4 | **Connections**: email |
-| `telegram_bot_token`, `telegram_channel_id` | 2 | **Connections**: social channels (later) |
+| `telegram_bot_token`, `telegram_channel_id` | 2 | **Removed.** No Telegram in the engine. |
 | `icc_rankings_every_days` | 1 | Not in the core. It belongs to a subject-specific plugin, outside this repository. |
 
 **Result:** 75 settings, six model routes and a feed list become about **12 basic site settings** and a few
