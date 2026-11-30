@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% from "_icons.html" import card_head %}{% from "_page.html" import head, save %}{% from "_card.html" import card_fields %}{% block title %}Newsletter{% endblock %}
+{% block main %}
+{{ head("Newsletter", "A digest of your newly published articles, for readers who signed up on your website. It is sent through your own email provider (Connections), and readers confirm by email before they get anything.") }}
+<div class="grid">
+<form class="card" method="post">{% include "_csrf.html" %}<input type="hidden" name="action" value="settings">
+  {{ card_head("mail", card.card.title, card.card.subtitle) }}
+  <div class="card-body">{{ card_fields(card, []) }}</div>{{ save(saved, "settings") }}
+</form>
+<section class="card">{{ card_head("clock", "Next newsletter", "Every article in it is already published; ones that went out without an editor's review keep their label.") }}
+  <div class="card-body">
+  {% if saved == "skip" %}<p class="notice ok" role="status">Skipped. Its articles will not be sent later either; the one after it is shown here.</p>{% endif %}
+  {% if not enabled %}<p style="margin:0 0 10px"><span class="pill">off</span> Turn it on to send newsletters. The sign-up form appears on your website once it is on.</p>{% endif %}
+  {% if preview.problem %}<p class="notice bad" style="margin:0 0 10px">{{ preview.problem }}</p>{% endif %}
+  {% if preview.at %}<p style="margin:0 0 10px">{% if enabled %}Goes out{% else %}Would go out{% endif %} <b>{{ preview.at | when("%A %d %B, %H:%M") }}</b> to {{ counts.confirmed }} confirmed reader{{ '' if counts.confirmed == 1 else 's' }}.</p>{% endif %}
+  {% if preview.items %}<p class="help" style="margin:0 0 6px">If it went out now, it would have these {{ preview.items | length }} article{{ '' if preview.items | length == 1 else 's' }}:</p>
+  <ul style="margin:0 0 12px;padding-left:20px">{% for item in preview.items %}<li><a href="{{ item.url }}" rel="noopener noreferrer">{{ item.title }}</a>{% if item.label %} <span class="pill">not reviewed</span>{% endif %}</li>{% endfor %}</ul>
+  {% elif not preview.problem %}<p class="help" style="margin:0 0 12px">No new articles yet. A newsletter with no new articles is not sent.</p>{% endif %}
+  </div>
+  {% if preview.period %}<form method="post" class="card-foot">{% include "_csrf.html" %}<input type="hidden" name="action" value="skip"><input type="hidden" name="period" value="{{ preview.period }}"><span class="rule"></span><button class="danger">Skip this one</button></form>{% endif %}
+</section>
+</div>
+<section class="card" style="margin-top:20px">{{ card_head("users", "Readers", counts.confirmed ~ " confirmed · " ~ counts.pending ~ " waiting to confirm · " ~ counts.unsubscribed ~ " unsubscribed") }}<div class="card-body" style="padding-top:4px">
+<p class="help">Unsubscribed addresses are kept only so they are never emailed again. Remove deletes an address for good, for example when someone asks you to. <a href="/admin/newsletter/subscribers.csv">Download the list (CSV)</a></p>
+<table><thead><tr><th>Email</th><th>Status</th><th>Signed up</th><th></th></tr></thead><tbody>
+{% for id, email, status, created, confirmed in people %}<tr><td>{{ email }}</td><td><span class="pill {{ 'ok' if status == 'confirmed' else '' }}">{{ status }}</span></td><td>{{ created | when }}</td>
+  <td><form method="post">{% include "_csrf.html" %}<input type="hidden" name="action" value="remove"><input type="hidden" name="subscriber" value="{{ id }}"><button class="small danger">Remove</button></form></td></tr>
+{% else %}<tr><td colspan="4">Nobody has signed up yet.</td></tr>{% endfor %}</tbody></table>
+{% if people | length >= shown_max %}<p class="help">Showing the newest {{ shown_max }}. The CSV has everyone.</p>{% endif %}</div></section>
+<section class="card">{{ card_head("activity", "Sent newsletters", "The last ten.") }}<div class="card-body" style="padding-top:4px">
+<table><thead><tr><th>Period</th><th>What happened</th><th>Articles</th><th>Sent to</th></tr></thead><tbody>
+{% for i in issues %}<tr><td>{{ i.period }}<br><span class="help">{{ i.created_at | when }}</span></td><td><span class="pill {{ 'ok' if i.status == 'sent' else '' }}">{{ i.status }}</span>{% if i.note %}<br><span class="help">{{ i.note | truncate(140) }}</span>{% endif %}</td><td>{{ i.articles | length }}</td><td>{{ i.sent_count }}</td></tr>
+{% else %}<tr><td colspan="4">None yet.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

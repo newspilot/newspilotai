@@ -21,6 +21,7 @@ Each phase ends with an evidence gate: the next phase starts only once the previ
 - A site time zone for the dates readers and editors see (done)
 - Follow-up stories: new reports about a published story update it, reviewed as a Directus version (done)
 - Refreshing an article on request: fresh reporting makes an older article current, with the same checks (done)
+- A newsletter: a daily or weekly digest by email, with double opt-in and one-click unsubscribe (done)
 - An evaluation suite: frozen source items with deterministic checks and an LLM judge, run on every prompt or
   model change
 
@@ -41,7 +42,7 @@ article, and healthy search indexing with no manual actions.
 
 ## Phase 2 onwards
 
-Bring-your-own keys checked on save; newsletter and social repackaging; plugins for structured story templates;
+Bring-your-own keys checked on save; social repackaging; plugins for structured story templates;
 and a Helm chart if there is demand.
 
 CMS connectors (WordPress, Ghost, Webflow, a WordPress plugin), an articles API with SDKs, and webhooks are part of

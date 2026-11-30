@@ -13,6 +13,8 @@ has published, so editors publish in Directus and the article is on the website 
   - tag pages (`/tag/budget`);
   - search (`/search?q=...`);
   - your fixed pages from Directus's `legal_page` (`/legal/about`).
+  - when the newsletter is on, a sign-up form in the footer and at `/newsletter`, with the confirm and
+    unsubscribe pages ([newsletter.md](newsletter.md)).
 - **For search engines and feed readers:**
   - structured data (schema.org: `NewsArticle`, `ProfilePage`, `CollectionPage`, breadcrumbs, the publisher and a
     site search box);

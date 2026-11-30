@@ -30,18 +30,19 @@ PUBLISHED = {
 }
 SUMMARY_FIELDS = (
     "id,title,slug,short_description,featured_image,featured_image_alt,published_at,content_updated,tags,noindex,"
-    "category.name,category.slug,author.name,author.slug,redirect_to"
+    "category.name,category.slug,author.name,author.slug,redirect_to,ai_disclosure"
 )
 STORY_FIELDS = (
     SUMMARY_FIELDS + ",content,featured_image_credit,featured_image_licence_url,featured_image_source_url,"
     "meta_title,meta_description,dateline,key_takeaways,key_facts,"
-    "corrections,is_sponsored,has_affiliate_links,ai_disclosure,redirect_to.slug,redirect_to.category.slug,"
+    "corrections,is_sponsored,has_affiliate_links,redirect_to.slug,redirect_to.category.slug,"
     "author.role,author.description,author.image,author.location,author.experience,author.alumni_of,"
     "author.expertise,author.credentials,author.previously"
 )
 PERSON_FIELDS = "id,name,slug,role,description,image,location,experience,alumni_of,expertise,credentials,previously"
 RESERVED = {"about", "admin", "author", "tag", "search", "legal", "media", "article", "feed.xml", "sitemap.xml",
-            "news-sitemap.xml", "robots.txt", "llms.txt", "healthz", "slack", "static", "favicon.ico"}  # fmt: skip
+            "news-sitemap.xml", "robots.txt", "llms.txt", "healthz", "slack", "static", "favicon.ico",
+            "newsletter"}  # fmt: skip
 
 
 def slugify(text: str) -> str:
@@ -126,6 +127,7 @@ class Summary:
     tags: list[str] = field(default_factory=list)
     noindex: bool = False
     redirected: bool = False
+    reviewed_by_person: bool = True
 
     @property
     def path(self) -> str:
@@ -150,7 +152,6 @@ class Story(Summary):
     corrections: list[dict] = field(default_factory=list)
     sponsored: bool = False
     affiliate: bool = False
-    reviewed_by_person: bool = True
     redirect_path: str | None = None
     files: set[str] = field(default_factory=set)
 
@@ -165,7 +166,8 @@ def _summary(d: dict[str, Any], cls=Summary, **extra) -> Summary:
         image_alt=d.get("featured_image_alt") or "", published_at=_time(d.get("published_at")),
         updated_at=_time(d.get("content_updated")), section=section, author=Person.of(d.get("author")),
         tags=[str(t) for t in _list(d.get("tags"))], noindex=bool(d.get("noindex")),
-        redirected=bool(d.get("redirect_to")), **extra,
+        redirected=bool(d.get("redirect_to")), reviewed_by_person=d.get("ai_disclosure") != "not_human_reviewed",
+        **extra,
     )  # fmt: skip
 
 
@@ -186,8 +188,7 @@ def _story(d: dict[str, Any], cms_url: str | None) -> Story:
         dateline=d.get("dateline") or "", takeaways=[str(x) for x in _list(d.get("key_takeaways"))],
         facts=[f for f in _list(facts) if isinstance(f, dict) and f.get("label") and f.get("value")],
         corrections=[c for c in _list(d.get("corrections")) if isinstance(c, dict) and c.get("text")],
-        sponsored=bool(d.get("is_sponsored")), affiliate=bool(d.get("has_affiliate_links")),
-        reviewed_by_person=d.get("ai_disclosure") != "not_human_reviewed", redirect_path=redirect,
+        sponsored=bool(d.get("is_sponsored")), affiliate=bool(d.get("has_affiliate_links")), redirect_path=redirect,
         files=sanitize.file_ids(d.get("content")),
     )  # fmt: skip
 

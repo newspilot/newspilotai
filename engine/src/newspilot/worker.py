@@ -55,6 +55,7 @@ from newspilot import (
     images,
     indexnow,
     linking,
+    newsletter,
     research,
     scoring,
     scout,
@@ -87,6 +88,7 @@ class Deps:
     secrets: Any = None  # a SecretStore (by default one using NEWSPILOT_MASTER_KEY)
     cms: Any = None  # a function that makes a Directus client from (url, token) (directus.DirectusClient by default)
     image_sources: Any = None  # where image searches go (image_search.Sources.default() by default)
+    mailer: Any = None  # sends email (newsletter.SmtpMailer by default)
 
     def resolved(self) -> Deps:
         from newspilot.fetch import Fetcher
@@ -101,6 +103,7 @@ class Deps:
             self.secrets,
             self.cms,
             self.image_sources,
+            self.mailer,
         )
 
 
@@ -218,6 +221,15 @@ def _indexnow(sessions, ctx, deps: Deps, run: SiteRun) -> None:
     sent = indexnow.run(sessions, ctx)
     if sent:
         run.count("indexnow_urls", sent)
+
+
+def _newsletter(sessions, ctx, deps: Deps, run: SiteRun) -> None:
+    result = newsletter.run(sessions, ctx, mailer=deps.mailer, client_factory=deps.cms, store=deps.secrets)
+    if result.confirmations:
+        run.count("newsletter_confirmations", result.confirmations)
+    if result.sent:
+        run.count("newsletter_sent", result.sent)
+    run.errors.extend(result.errors)
 
 
 def _publish(sessions, ctx, deps: Deps, run: SiteRun) -> None:
@@ -378,6 +390,7 @@ STEPS: list[tuple[str, Callable]] = [
     ("publish", _publish),
     ("backlinks", _backlinks),
     ("indexnow", _indexnow),
+    ("newsletter", _newsletter),
 ]
 
 

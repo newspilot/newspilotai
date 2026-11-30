@@ -72,6 +72,8 @@ The web process trusts the proxy's `X-Forwarded-Proto` header, so sign-in cookie
 - **Public address (recommended):** give the engine Directus's public `https://` address. The links in editors'
   Slack messages then open for them too.
 - **Private address:** to use `http://directus:8055` inside the setup instead, set `NEWSPILOT_ALLOW_PRIVATE_CMS=1`.
+- **Newsletter email:** the SMTP server must be a public address. For a mail server on a private network (or a
+  local test server such as Mailpit), set `NEWSPILOT_ALLOW_PRIVATE_SMTP=1`.
 
 **Updating:** pull the new version and run `up -d` again. Database migrations run on their own, before the worker
 and the web process start.

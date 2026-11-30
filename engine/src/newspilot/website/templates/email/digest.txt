@@ -1,0 +1,14 @@
+{#- SPDX-License-Identifier: AGPL-3.0-only -#}
+{{ site.name }} · {{ date }}
+
+{% for item in items -%}
+{{ item.title }}
+{% if item.standfirst %}{{ item.standfirst }}
+{% endif %}{% if item.label %}({{ item.label }})
+{% endif %}{{ item.url }}
+
+{% endfor -%}
+--
+You get this because you signed up at {{ site.base }}.
+Unsubscribe: {{ unsubscribe }}
+{{ site.publisher }}{% if site.contact %} · {{ site.contact }}{% endif %}
