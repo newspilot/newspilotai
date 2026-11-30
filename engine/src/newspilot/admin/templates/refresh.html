@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% from "_icons.html" import card_head %}{% from "_page.html" import head, save %}{% block title %}Refresh an article{% endblock %}
+{% block main %}
+{{ head("Refresh an article", "Paste the address of an article NewsPilot AI published. It looks for fresh reporting and makes the article better and current, then checks it like any update.") }}
+<form class="card" method="post">{% include "_csrf.html" %}
+  {{ card_head("refresh", "Article to refresh", "New developments go first, in an “Update:” paragraph. Otherwise the article gains the context the new reporting gives. Nothing is invented, and if there is nothing new the article is left as it is.") }}
+  <div class="card-body"><div class="field"><label for="url">Article address</label><input id="url" type="text" name="url" inputmode="url" placeholder="{{ 'https://' ~ domain ~ '/category/article-name' if domain else '/category/article-name' }}" required>
+  <p class="help">Only articles NewsPilot AI wrote and published on this site. In human publishing mode the refreshed text waits in Directus as a version named “NewsPilot AI update” until an editor promotes it; in auto mode it goes live once it passes the checks.</p></div></div>{{ save(saved, "1", "Refresh", "Asked: the worker picks it up on its next pass") }}
+</form>
+<section class="card" style="margin-top:20px">{{ card_head("activity", "Recent refreshes", "Newest first.") }}<div class="card-body" style="padding-top:4px">
+<table><thead><tr><th>Article</th><th>Asked</th><th>Where it is</th></tr></thead><tbody>
+{% for r in refreshes %}<tr><td><b>{{ r.title }}</b><br><span class="help">{{ r.address }}</span></td>
+  <td>{{ r.asked_at | when }}<br><span class="help">{{ r.asked_by }}</span></td>
+  <td><span class="pill {{ 'ok' if r.state in ('Done', 'Ready for review in Directus') else '' }}">{{ r.state }}</span>{% if r.note %}<br><span class="help">{{ r.note | truncate(160) }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="3">No refreshes yet.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

@@ -1,2 +1,2 @@
 {%- macro head(title, subtitle) -%}<div class="page-head"><h1>{{ title }}</h1>{% if subtitle %}<p>{{ subtitle }}</p>{% endif %}</div>{%- endmacro %}
-{%- macro save(saved, card) -%}<div class="card-foot"><span class="rule"></span>{% if saved == card %}<span class="saved" role="status">Saved</span>{% endif %}<button class="primary">Save</button></div>{%- endmacro %}
+{%- macro save(saved, card, label="Save", done="Saved") -%}<div class="card-foot"><span class="rule"></span>{% if saved == card %}<span class="saved" role="status">{{ done }}</span>{% endif %}<button class="primary">{{ label }}</button></div>{%- endmacro %}

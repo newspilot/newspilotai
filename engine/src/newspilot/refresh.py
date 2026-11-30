@@ -20,6 +20,7 @@ Refreshes run only when a person asks; nothing is refreshed on a schedule.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import hashlib
 import re
@@ -30,9 +31,17 @@ from sqlalchemy import func, select
 
 from newspilot import audit, leads, sources
 from newspilot.db.models import Article, ArticlePublication, ArticleRevision, Category, Lead, Tenant
-from newspilot.research import MAX_BODY_CHARS, MAX_SOURCES, MIN_OTHER_WORDS, SEARCH_RESULTS, Found, ResearchResult
+from newspilot.research import (
+    MAX_BODY_CHARS,
+    MAX_SOURCES,
+    MIN_OTHER_WORDS,
+    SEARCH_RESULTS,
+    Found,
+    ResearchResult,
+    relevant,
+    store,
+)
 from newspilot.research import pack as research_pack
-from newspilot.research import relevant, store
 from newspilot.search import SearchProvider
 from newspilot.tenancy import TenantContext, current_context, is_human, tenant_session
 
@@ -134,10 +143,8 @@ def _known(session, art: Article, body: str) -> set[str]:
     for lead_id in lead_ids:
         known |= {src.url_hash for src in research_pack(session, lead_id)}
     for href in re.findall(r'href="(https?://[^"]+)"', body):
-        try:
+        with contextlib.suppress(ValueError):
             known.add(leads.source_hash(href))
-        except ValueError:
-            pass
     return known
 
 
@@ -165,9 +172,10 @@ def research(sessions, ctx: TenantContext, lead_id: uuid.UUID, *, search: Search
         rule = sources.rule_for(rules, r.outlet)
         if key in known or rule == "block" or (own and _host(r.outlet) == own) or not relevant(title, r.title, r.text):
             continue
+        cited = rule == "link_only"  # kept as a citation only: its text is never stored or used
         cand = Found(url=r.url, outlet=r.outlet, role="official" if rule == "allow" else "related", title=r.title,
-                     published_at=r.published_at, text="" if rule == "link_only" else r.text[:MAX_BODY_CHARS],
-                     fetched_via="none" if rule == "link_only" else "search", link_only=rule == "link_only")  # fmt: skip
+                     published_at=r.published_at, text="" if cited else r.text[:MAX_BODY_CHARS],
+                     fetched_via="none" if cited else "search", link_only=cited)  # fmt: skip
         best = by_outlet.get(r.outlet)
         if best is None or cand.words > best.words:
             by_outlet[r.outlet] = cand

@@ -20,6 +20,7 @@ Each phase ends with an evidence gate: the next phase starts only once the previ
 - Internal links in new articles and backlinks from older ones, and IndexNow pings (done)
 - A site time zone for the dates readers and editors see (done)
 - Follow-up stories: new reports about a published story update it, reviewed as a Directus version (done)
+- Refreshing an article on request: fresh reporting makes an older article current, with the same checks (done)
 - An evaluation suite: frozen source items with deterministic checks and an LLM judge, run on every prompt or
   model change
 
