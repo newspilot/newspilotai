@@ -66,7 +66,6 @@ running your own site: every step of the pipeline and every quality gate is here
 |---|---|
 | `engine/` | The Python engine: tenancy, storage, pipeline, quality gates, publish adapters |
 | `docs/` | Architecture, install guide, settings design, roadmap |
-| `ee/` | Code for the hosted service only, under a separate commercial licence (empty for now) |
 
 Everything a single site needs, including every quality gate, is open source. Subject-specific behaviour
 (sections, prompts, house style, entity lists, data sources) lives in **site profiles** and **plugins**, which
@@ -92,9 +91,8 @@ master key, and a Docker Compose file for a development database.
 
 ## Licence
 
-NewsPilot AI is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`), except
-for the `ee/` directory, which has its [own licence](ee/LICENSE). Under the AGPL, if you run a modified version
-as a network service, you must offer its source code to that service's users. See [`NOTICE`](NOTICE).
+NewsPilot AI is licensed under the [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). Under the
+AGPL, if you run a modified version as a network service, you must offer its source code to that service's users. See [`NOTICE`](NOTICE).
 
 Contributions are welcome under the [Contributor Licence Agreement](CLA.md); see
 [`CONTRIBUTING.md`](CONTRIBUTING.md). To report a security problem, see [`SECURITY.md`](SECURITY.md).
