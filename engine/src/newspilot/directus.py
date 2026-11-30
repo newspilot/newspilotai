@@ -57,7 +57,18 @@ from newspilot.db.models import (
     TenantSchedule,
     TenantSecret,
 )
-from newspilot.directus_schema import ARTICLES, AUTHORS, CATEGORIES, DEMO_AUTHOR, LAYOUT, PAGES, REVIEW_CHECKLIST, plan
+from newspilot.directus_schema import (
+    ARTICLES,
+    AUTHORS,
+    CATEGORIES,
+    DEMO_AUTHOR,
+    LAYOUT,
+    PAGES,
+    REVIEW_CHECKLIST,
+    SITE_COLLECTIONS,
+    SITE_FIELD,
+    plan,
+)
 from newspilot.fetch import is_public_address
 from newspilot.secret_store import LocalKeyProvider, SecretStore, SecretValue
 from newspilot.tenancy import TenantContext, current_context, tenant_session
@@ -65,6 +76,8 @@ from newspilot.tenancy import TenantContext, current_context, tenant_session
 LOG = logging.getLogger("newspilot.directus")
 
 URL_SETTING = "directus.url"
+SITE_KEY_SETTING = "directus.site"
+REVIEW_SETTING = "directus.review"
 ACCESS_KEY_NAME = "directus.token"
 ALLOW_PRIVATE_ENV = "NEWSPILOT_ALLOW_PRIVATE_CMS"
 CMS_SYNC_MINUTES = 15
@@ -158,10 +171,12 @@ class DirectusClient:
         self.request("POST", f"/versions/{version_id}/save", json=data)
         return version_id
 
-    def upload(self, data: bytes, filename: str, media_type: str, *, title: str, description: str) -> str:
-        """Add a file to Directus Files. Returns its id."""
+    def upload(self, data: bytes, filename: str, media_type: str, *, title: str, description: str,
+               folder: str | None = None) -> str:  # fmt: skip
+        """Add a file to Directus Files (in a folder, if given). Returns its id."""
+        fields = {"title": title, "description": description, **({"folder": folder} if folder else {})}
         r = self._http.post(
-            f"{self.base}/files", data={"title": title, "description": description},
+            f"{self.base}/files", data=fields,
             files={"file": (filename, data, media_type)}, headers={"Authorization": f"Bearer {self._token.reveal()}"},
         )  # fmt: skip
         if r.status_code >= 400:
@@ -211,6 +226,8 @@ def _store(store: SecretStore | None) -> SecretStore:
 class DirectusConfig:
     url: str
     token: SecretValue
+    site_key: str | None = None  # set when several sites share this Directus
+    review: str = "directus"  # where editors approve: "directus", or "outside" (Directus gets approved articles only)
 
 
 def config(session: Session, store: SecretStore | None = None) -> DirectusConfig | None:
@@ -220,7 +237,72 @@ def config(session: Session, store: SecretStore | None = None) -> DirectusConfig
     if not url or session.get(TenantSecret, (ctx.tenant_id, ACCESS_KEY_NAME)) is None:
         return None
     token = _store(store).get(session, ACCESS_KEY_NAME)
-    return DirectusConfig(url, token) if token is not None else None
+    if token is None:
+        return None
+    return DirectusConfig(url, token, settings.get(session, SITE_KEY_SETTING) or None,
+                          settings.get(session, REVIEW_SETTING) or "directus")  # fmt: skip
+
+
+class SiteClient:
+    """One site's view of a Directus shared by several sites (directus.site).
+
+    Reads of the site collections (SITE_COLLECTIONS) are limited to items tagged with the key; items it creates are
+    tagged with it; it updates only the site's own items, and never moves an item to another site; files go in the
+    site's own folder. Everything else is passed through. The engine's code is the same either way."""
+
+    def __init__(self, inner, key: str) -> None:
+        self._inner, self.key, self._folder = inner, key, None
+
+    def __getattr__(self, name: str):
+        return getattr(self._inner, name)
+
+    def items(self, collection: str, **params: Any) -> list[dict[str, Any]]:
+        if collection in SITE_COLLECTIONS:
+            params[f"filter[{SITE_FIELD}][_eq]"] = self.key
+        return self._inner.items(collection, **params)
+
+    def _own(self, collection: str, item_id: str) -> None:
+        if collection in SITE_COLLECTIONS and not self.items(collection, fields="id", limit=1,
+                                                             **{"filter[id][_eq]": str(item_id)}):  # fmt: skip
+            raise DirectusError(404, f"{collection} item {item_id} is not this site's")
+
+    def create(self, collection: str, data: dict[str, Any]) -> dict[str, Any]:
+        if collection in SITE_COLLECTIONS:
+            data = {**data, SITE_FIELD: self.key}
+        return self._inner.create(collection, data)
+
+    def update(self, collection: str, item_id: str, data: dict[str, Any]) -> dict[str, Any]:
+        self._own(collection, item_id)
+        return self._inner.update(collection, item_id, {k: v for k, v in data.items() if k != SITE_FIELD})
+
+    def save_version(self, collection: str, item_id: str, version_id: str | None, data: dict[str, Any]) -> str:
+        self._own(collection, item_id)
+        return self._inner.save_version(collection, item_id, version_id,
+                                        {k: v for k, v in data.items() if k != SITE_FIELD})  # fmt: skip
+
+    def folder(self) -> str:
+        """The site's own folder in Directus Files, made the first time it is needed."""
+        if self._folder is None:
+            name = f"site-{self.key}"
+            found = self._inner.request("GET", "/folders", params={"filter[name][_eq]": name, "fields": "id",
+                                                                    "limit": 1})  # fmt: skip
+            self._folder = (
+                str(found[0]["id"])
+                if found
+                else str(self._inner.request("POST", "/folders", json={"name": name})["id"])
+            )
+        return self._folder
+
+    def upload(self, data: bytes, filename: str, media_type: str, *, title: str, description: str,
+               folder: str | None = None) -> str:  # fmt: skip
+        return self._inner.upload(data, filename, media_type, title=title, description=description,
+                                  folder=self.folder())  # fmt: skip
+
+
+def client_for(cfg: DirectusConfig, factory=None):
+    """The client for this site's Directus: scoped to the site when the Directus is shared."""
+    raw = (factory or _default_client)(cfg.url, cfg.token)
+    return SiteClient(raw, cfg.site_key) if cfg.site_key else raw
 
 
 # ── setup: the layout and the demo author ───────────────────────────────────────────────────────────────────
@@ -234,11 +316,14 @@ def setup(
     authors yet. With apply=False, only says what would be done."""
     with tenant_session(sessions, ctx) as s:
         url = settings.get(s, URL_SETTING)
+        key = settings.get(s, SITE_KEY_SETTING) or None
     if not url:
         raise DirectusError(0, f"set {URL_SETTING} first")
     client = (client_factory or _default_client)(url, admin_token)
+    if key:
+        client = SiteClient(client, key)
     existing = client.existing_layout()
-    steps = plan(existing)
+    steps = plan(existing, shared=bool(key))
     done = [str(step) for step in steps]
     # Updates to live articles are reviewed as content versions (newspilot.followups): Articles needs versioning on.
     versioning_off = ARTICLES in existing and not (
@@ -277,6 +362,7 @@ ENGINE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     AUTHORS: ("read",),
     PAGES: ("read",),  # the website's fixed pages
     "directus_files": ("create", "read"),  # licensed images and the logo; the website shows published files
+    "directus_folders": ("create", "read"),  # a folder per site, in a Directus shared by several sites
     "directus_versions": ("create", "read", "update"),  # updates to live articles, for an editor to promote
 }
 
@@ -520,7 +606,7 @@ def run(
         cfg = config(s, store)
         if cfg is None:
             return PublishResult(configured=False)
-    client = (client_factory or _default_client)(cfg.url, cfg.token)
+    client = client_for(cfg, client_factory)
     out = PublishResult()
     account = client.me()  # NewsPilot's own Directus user: its changes are never a person's approval
     _send_new(sessions, ctx, client, cfg, out)
@@ -540,7 +626,8 @@ def _send_new(sessions, ctx, client, cfg: DirectusConfig, out: PublishResult) ->
             s.scalars(
                 select(Article.id)
                 .where(
-                    Article.status.in_(("in_review", "approved")),
+                    # With approval outside Directus, a draft waits there (in the engine) until a person approves it.
+                    Article.status.in_(("approved",) if cfg.review == "outside" else ("in_review", "approved")),
                     Article.id.not_in(sent),
                     or_(Article.id.in_(searched), Article.created_at < func.now() - IMAGE_WAIT),
                 )
@@ -612,7 +699,7 @@ def _send_updates(sessions, ctx, client, cfg: DirectusConfig, out: PublishResult
             select(Article.id, ArticlePublication.external_id, ArticlePublication.update_version, Article.status)
             .join(ArticlePublication, ArticlePublication.article_id == Article.id)
             .where(
-                Article.status.in_(("in_review", "approved")),
+                Article.status.in_(("approved",) if cfg.review == "outside" else ("in_review", "approved")),
                 ArticlePublication.remote_status == "published",
                 ArticlePublication.sent_revision_id != Article.current_revision_id,
                 Article.current_revision_id.in_(checked),

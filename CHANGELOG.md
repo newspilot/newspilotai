@@ -3,6 +3,18 @@
 All notable changes to NewsPilot AI. Versions follow [semantic versioning](https://semver.org); while the version is
 0.x, a minor version may include breaking changes, and they are listed here.
 
+## 0.2.0
+
+- **A Directus shared by several sites** (operator setting `directus.site`): each site's articles, categories,
+  authors and pages are tagged and read only by that site, its files go in a folder of its own, and addresses need to
+  be unique only within a site. `newspilot directus setup` adds the shared layout when the setting is on.
+- **Approval outside Directus** (operator setting `directus.review = outside`): drafts stay in the engine, and
+  Directus receives only approved articles; approved updates change the live item.
+- NewsPilot AI's own Directus user may now read and create folders (one per site in a shared Directus). Run
+  `newspilot directus user` again to give an existing user this access.
+- The Directus guide explains the limits of a Directus 12 without a licence (3 people in the app, no custom
+  permission rules).
+
 ## 0.1.0
 
 The first public release: the whole engine for running a news site on your own server, with a person approving what

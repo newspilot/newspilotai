@@ -248,6 +248,10 @@ global set of collections (`newspilot.directus_schema`): Articles, Categories, a
   setup. Publishing under it is allowed, with a warning on each article.
 - **Safety:** Directus addresses must be public `https://` addresses unless the operator sets
   `NEWSPILOT_ALLOW_PRIVATE_CMS=1`.
+- **Shared Directus:** with the operator setting `directus.site`, several sites share one Directus. A scoped
+  client (`directus.SiteClient`) tags what a site writes and limits what it reads and changes to its own items; with
+  `directus.review = outside`, approval happens outside Directus and only approved articles are sent
+  ([directus.md](directus.md#a-directus-shared-by-several-sites)).
 
 ## Images
 

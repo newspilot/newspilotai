@@ -561,7 +561,7 @@ def _publishing_command(args) -> None:
                 cfg = directus.config(s)
             if cfg is None:
                 raise SystemExit(f"set {directus.URL_SETTING} and the secret {directus.ACCESS_KEY_NAME} first")
-            r = directus.sync(sessions, ctx, directus.DirectusClient(cfg.url, cfg.token))
+            r = directus.sync(sessions, ctx, directus.client_for(cfg))
             print(f"{r.categories} categories, {r.authors} authors")
             for err in r.errors:
                 print(f"  {err}")

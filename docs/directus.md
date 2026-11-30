@@ -72,6 +72,7 @@ The same, step by step:
    | Categories | create (the admin panel adds categories), read |
    | author, legal_page | read |
    | Files | create (licensed images, the logo), read |
+   | Folders | create, read (one folder per site, in a Directus shared by several sites) |
    | Versions | create, read, update (updates to live articles, for an editor to promote) |
 
    Running it again keeps the user and replaces its token, so the old token stops working. To do this by hand
@@ -135,3 +136,39 @@ internal machines. If you host Directus next to the engine on a private network 
 ```bash
 export NEWSPILOT_ALLOW_PRIVATE_CMS=1
 ```
+
+## Directus versions and licences
+
+Directus 12 is licensed under the Monospace Sustainable Core License. On a self-hosted Directus without a licence
+key (the "Core" tier):
+
+- **At most 3 people can sign in to the Directus app.** NewsPilot AI's own user does not count: it only uses the API.
+  A newsroom with more editors needs a Directus licence, or Directus's free Open Innovation Grant if it qualifies.
+- **Custom permission rules are switched off** (for example "only items where …", or a limited field list).
+  NewsPilot AI's own user needs none: its role gives whole collections (see step 3 above).
+- Branding works: the project name, logo, colours and the sign-in page's background and note can all be your own.
+
+See Directus's [licensing overview](https://directus.com/docs/licensing/overview) and
+[pricing](https://directus.com/pricing) for the current terms.
+
+## A Directus shared by several sites
+
+A hosting service can run many sites on one Directus. Each site then has a short name in the operator setting
+`directus.site` (lowercase letters, digits and dashes):
+
+- Every article, category, author and fixed page the site writes is tagged with it (a `site` field), and every read
+  (by the engine and by the built-in website) is limited to it.
+- The engine changes only its own site's items, and never moves an item to another site.
+- Its files go in a folder of their own, `site-<name>`.
+- Addresses (slugs) need to be unique only within a site: `newspilot directus setup` adds the shared layout, with the
+  `site` field and without Directus's global uniqueness, when `directus.site` is set.
+
+Editors of different sites must not share Directus accounts or roles: on a Directus without custom permission rules
+(above), anyone who signs in to the app sees every site. A hosting service therefore keeps editors out of Directus,
+and has them approve in its own dashboard instead, with the operator setting `directus.review` set to `outside`:
+
+- Drafts stay in the engine. Directus receives each article only once a person has approved it, already published.
+- An update to a live article (a follow-up story or a refresh) changes the live item once approved, without a
+  Directus content version.
+
+Sites without `directus.site` (every Directus of its own) work exactly as before.

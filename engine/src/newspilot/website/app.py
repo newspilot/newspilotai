@@ -146,7 +146,7 @@ def create_routes(sessions: sessionmaker[Session], *, client_factory=None, store
             if cfg is None:
                 raise NotSetUp("this site has no Directus yet")
             base = f"https://{tenant.domain}" if tenant.domain else f"{scheme}://{host}"
-            content = DirectusContent(factory(cfg.url, cfg.token), cms_url=cfg.url, cache=cache, key=tenant_id)
+            content = DirectusContent(directus.client_for(cfg, factory), cms_url=cfg.url, cache=cache, key=tenant_id)
             return Site(
                 tenant_id=tenant_id, name=tenant.name, publisher=tenant.publisher_name or tenant.name, base_url=base,
                 language=settings.get(s, "site.language") or "en", description=settings.get(s, "site.audience") or "",

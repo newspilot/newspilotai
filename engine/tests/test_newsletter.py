@@ -114,7 +114,8 @@ def test_readers_confirm_first_and_every_newsletter_has_one_click_unsubscribe(se
     link = _link(confirm_mail, "confirm")
     assert "Confirm your subscription" in mail.get(link).text  # opening the link (or a mail scanner) changes nothing
     assert _status(sessions, mail.ctx, "reader@example.com") == "pending"
-    assert mail.post(link.split("t=")[0] + "t=" + link.split("t=")[1][:-1] + "0").status_code == 400  # tampered
+    tampered = link[:-1] + ("1" if link[-1] == "0" else "0")  # always a different last character
+    assert mail.post(tampered).status_code == 400
     assert "You are subscribed" in mail.post(link).text
     assert _status(sessions, mail.ctx, "reader@example.com") == "confirmed"
 

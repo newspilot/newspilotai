@@ -303,7 +303,7 @@ def run(sessions: sessionmaker[Session], ctx: TenantContext, *, llm, sources: So
                    Article.status.in_(("in_review", "approved", "published")))
             .order_by(ArticleImageState.next_at).limit(PER_PASS)
         ))  # fmt: skip
-    cms = (cms_factory or directus.DirectusClient)(cfg.url, cfg.token)
+    cms = directus.client_for(cfg, cms_factory)
     sources = sources or Sources.default()
     for article_id in new:
         try:

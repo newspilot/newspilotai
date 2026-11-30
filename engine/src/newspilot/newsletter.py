@@ -427,7 +427,7 @@ def _content(session: Session, client_factory, store):
     cfg = directus.config(session, store)
     if cfg is None:
         raise NewsletterError("the site has no Directus yet")
-    return DirectusContent((client_factory or directus.DirectusClient)(cfg.url, cfg.token), cms_url=cfg.url)
+    return DirectusContent(directus.client_for(cfg, client_factory), cms_url=cfg.url)
 
 
 def subject_for(site: Site, items: list[dict[str, Any]], local: dt.datetime) -> str:

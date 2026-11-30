@@ -68,6 +68,8 @@ NewsPilot AI chooses the models and tests them against each other.
 | `draft.min_words` | A shorter draft gets one more attempt with more context; if still short, it is held for an editor | `400` |
 | `leads.min_score` | Story ideas scoring below this (0 to 10) are skipped rather than sent to editors | `6` |
 | `links.max_internal` | The most links to the site's own articles in one article | `3` |
+| `directus.site` | Only for a Directus shared by several sites (a hosting service): this site's short name. Its items are tagged with it, every read is limited to it, and its files go in a folder of its own ([directus.md](directus.md#a-directus-shared-by-several-sites)) | not set |
+| `directus.review` | Where editors approve articles: `directus` (publishing a draft there is the approval) or `outside` (approved elsewhere; Directus receives only approved articles) | `directus` |
 | `models.score` | Model that rates new story ideas and suggests a category (in batches) | `deepseek/deepseek-v4.1-flash-1017` |
 | `models.draft` | Model that writes the article from the research pack | `openai/gpt-6-luna-pro` |
 | `models.rewrite` | Model that edits the draft into the house style | `anthropic/claude-haiku-5.5` |

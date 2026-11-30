@@ -503,7 +503,7 @@ def create_routes(
             raise Refused("Connect Directus first: the logo is kept in Directus Files.")
         media_type = found[0]
         ext = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[media_type]
-        return (cms_factory or directus.DirectusClient)(cfg.url, cfg.token).upload(
+        return directus.client_for(cfg, cms_factory).upload(
             data, f"logo.{ext}", media_type, title=f"{site} logo", description="The site's logo"
         )
 
@@ -585,7 +585,7 @@ def create_routes(
         cfg = directus.config(s, store)
         if cfg is None:
             raise Refused("Connect Directus first: categories are kept in Directus.")
-        cms = (cms_factory or directus.DirectusClient)(cfg.url, cfg.token)
+        cms = directus.client_for(cfg, cms_factory)
         existing = {c.slug for c in categories.all_active(s)}
         added = 0
         for line in lines[:50]:

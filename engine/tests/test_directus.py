@@ -40,6 +40,13 @@ class FakeDirectus:
 
     def request(self, method, path, *, params=None, json=None):
         self.requests.append((method, path))
+        if path == "/folders":
+            self.folders = getattr(self, "folders", {})
+            if method == "POST":
+                self.folders[f"folder-{len(self.folders) + 1}"] = json["name"]
+                return {"id": f"folder-{len(self.folders)}"}
+            wanted = (params or {}).get("filter[name][_eq]")
+            return [{"id": k} for k, name in self.folders.items() if name == wanted]
         if path == "/collections/Articles":
             self.collection_meta = getattr(self, "collection_meta", {})
             if method == "PATCH":
@@ -64,6 +71,10 @@ class FakeDirectus:
         if "filter[id][_in]" in filters:
             wanted = set(filters["filter[id][_in]"].split(","))
             rows = [r for r in rows if str(r["id"]) in wanted]
+        for key, value in filters.items():  # any other equality filter, such as filter[site][_eq]
+            if key.endswith("][_eq]") and key not in ("filter[slug][_eq]", "filter[id][_eq]"):
+                name = key[len("filter[") : -len("][_eq]")]
+                rows = [r for r in rows if str(r.get(name)) == str(value)]
         return [dict(r) for r in rows]
 
     def _stamp(self, row, user):
@@ -75,9 +86,10 @@ class FakeDirectus:
         self.data.setdefault(collection, {})[row["id"]] = row
         return self._stamp(row, BOT)
 
-    def upload(self, data, filename, media_type, *, title, description):
+    def upload(self, data, filename, media_type, *, title, description, folder=None):
         file_id = f"file-{len(self.files) + 1}"
-        self.files[file_id] = {"data": data, "type": media_type, "title": title, "description": description}
+        self.files[file_id] = {"data": data, "type": media_type, "title": title, "description": description,
+                               "folder": folder}  # fmt: skip
         return file_id
 
     def save_version(self, collection, item_id, version_id, data):

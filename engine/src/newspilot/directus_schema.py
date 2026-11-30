@@ -255,10 +255,33 @@ class Step:
         return f"add {self.kind} {self.collection}" + (f".{self.name}" if self.kind != "collection" else "")
 
 
-def plan(existing: dict[str, set[str]]) -> list[Step]:
+# A Directus shared by several sites (directus.site): every item carries its site, and addresses (slugs) need to
+# be unique only within a site, so the layout drops the global uniqueness and the engine checks it per site.
+SITE_FIELD = "site"
+SITE_COLLECTIONS = (ARTICLES, CATEGORIES, AUTHORS, PAGES)
+
+
+def _shared(c: Collection) -> Collection:
+    if c.name not in SITE_COLLECTIONS:
+        return c
+    site = Field(SITE_FIELD, "string", _meta("The site this belongs to (set by NewsPilot AI).", "input", "half",
+                                             hidden=True, readonly=True, required=True),
+                 {"max_length": 63, "is_nullable": False, "is_indexed": True})  # fmt: skip
+    fields = tuple(
+        Field(f.name, f.type, f.meta, {**f.schema, "is_unique": False}, f.related) if f.schema.get("is_unique") else f
+        for f in c.fields
+    )
+    return Collection(c.name, c.note, (*fields, site), c.meta)
+
+
+def layout(shared: bool = False) -> tuple[Collection, ...]:
+    return tuple(_shared(c) for c in LAYOUT) if shared else LAYOUT
+
+
+def plan(existing: dict[str, set[str]], *, shared: bool = False) -> list[Step]:
     """What to add, given the collections that exist and their field names. Nothing is changed or removed."""
     steps: list[Step] = []
-    for c in LAYOUT:
+    for c in layout(shared):
         have = existing.get(c.name)
         if have is None:
             steps.append(Step("collection", c.name, c.name, c.payload()))

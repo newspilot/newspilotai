@@ -268,7 +268,7 @@ def backlinks(sessions: sessionmaker[Session], ctx: TenantContext, *, cms_factor
         ))  # fmt: skip
     if not ids:
         return out
-    cms = (cms_factory or directus.DirectusClient)(cfg.url, cfg.token) if cfg else None
+    cms = directus.client_for(cfg, cms_factory) if cfg else None
     for new_id in ids:
         try:
             if on and cms is not None:

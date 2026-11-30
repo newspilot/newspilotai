@@ -189,7 +189,7 @@ def _cms_sync(sessions, ctx, deps: Deps, run: SiteRun) -> None:
         cfg = directus.config(s, deps.secrets)
         if cfg is None or not directus.sync_due(s):
             return
-    result = directus.sync(sessions, ctx, (deps.cms or directus.DirectusClient)(cfg.url, cfg.token))
+    result = directus.sync(sessions, ctx, directus.client_for(cfg, deps.cms))
     run.count("cms_synced")
     run.errors.extend(result.errors)
 

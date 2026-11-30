@@ -499,6 +499,36 @@ _DEFS += [
         pattern_hint="use the full address, starting with https://",
     ),
     SettingDef(
+        key="directus.site",
+        kind="text",
+        default=None,
+        maximum=63,
+        group="directus",
+        scope="operator",
+        level="advanced",
+        panel=False,
+        label="Site name in a shared Directus",
+        help="Only when several sites share one Directus (a hosting service): a short name for this site. Every "
+        "item it writes is tagged with it, every read is limited to it, and its files go in a folder of its own. "
+        "Leave empty for a Directus of its own, which is the usual case.",
+        pattern=r"[a-z0-9][a-z0-9-]{0,62}",
+        pattern_hint="use lowercase letters, digits and dashes",
+    ),
+    SettingDef(
+        key="directus.review",
+        kind="choice",
+        default="directus",
+        group="directus",
+        scope="operator",
+        level="advanced",
+        panel=False,
+        label="Where editors approve articles",
+        help="In Directus (the usual case): drafts go to Directus, and an editor publishing one there is their "
+        "approval. Outside Directus: editors approve somewhere else (a hosting service's dashboard), and Directus "
+        "receives each article only once it is approved, already published.",
+        choices=(("directus", "In Directus"), ("outside", "Outside Directus")),
+    ),
+    SettingDef(
         key="slack.channel",
         kind="text",
         default=None,
