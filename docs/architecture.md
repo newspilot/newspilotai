@@ -336,7 +336,6 @@ engine/          Python package `newspilot`: domain, pipeline, gates, adapters, 
 docs/            design notes (database.md: roles, environment, first run)
 deploy/dev/      Docker Compose for a local development database
 scripts/         repository checks
-ee/              hosted-service code under a commercial licence (never imported by the core)
 ```
 
 The worker (`newspilot worker run`) and the web process (`newspilot serve`) are part of the engine package. The
