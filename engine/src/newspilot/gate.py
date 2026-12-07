@@ -36,6 +36,7 @@ from newspilot.db.models import Article, ArticleCheck, ArticleRevision, Lead, Te
 from newspilot.tenancy import TenantContext, is_human, tenant_session
 
 MAX_FIX_ROUNDS = 2
+REVIEW_READ_TRIES = 2  # a review reply that cannot be read is asked for once more before the check counts as not run
 REVIEW_ATTEMPTS = 3
 GATE_STATUSES = ("draft", "held", "in_review")
 
@@ -205,22 +206,20 @@ def check_article(
             max_quote_words=data["max_quote"],
         )
         review = None
+        messages = quality.review_messages(
+            data["site"], data["language"], html, data["sources"], findings.flagged_blocks
+        )
         try:
-            with tenant_session(sessions, ctx) as s:
-                reply = llm.complete(
-                    s,
-                    "review",
-                    quality.review_messages(
-                        data["site"], data["language"], html, data["sources"], findings.flagged_blocks
-                    ),
-                    article_id=article_id,
-                    lead_id=data["lead_id"],
-                )
-            review = quality.parse_review(reply.text, len(quality.blocks(html)))
+            for _ in range(REVIEW_READ_TRIES):  # a reply that can't be read (cut off, or not JSON) is asked again
+                with tenant_session(sessions, ctx) as s:
+                    reply = llm.complete(s, "review", messages, article_id=article_id, lead_id=data["lead_id"])
+                review = quality.parse_review(reply.text, len(quality.blocks(html)))
+                if review is not None:
+                    break
         except Exception as e:  # recorded below as "unavailable"; never treated as a pass
             unavailable_reason = f"{type(e).__name__}: {str(e)[:200]}"
         else:
-            unavailable_reason = "the review reply could not be read"
+            unavailable_reason = f"the review reply could not be read ({REVIEW_READ_TRIES} tries)"
 
         if review is None:
             return _unavailable(sessions, ctx, article_id, rev, findings, unavailable_reason, fix_rounds)

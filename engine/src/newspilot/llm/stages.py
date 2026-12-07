@@ -43,7 +43,7 @@ STAGES: dict[str, Stage] = {
             "review",
             "quality review",
             "Checks the article against its sources for the quality gate. Use a different model family from drafting.",
-            {"model": "anthropic/claude-haiku-5.5", "temperature": 0.0, "max_tokens": 4000},
+            {"model": "anthropic/claude-haiku-5.5", "temperature": 0.0, "max_tokens": 8000},
         ),
         Stage(
             "score",

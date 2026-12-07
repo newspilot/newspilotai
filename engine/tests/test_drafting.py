@@ -108,15 +108,15 @@ def recorded():
     hooks.set_draft_hooks(None)
 
 
-def _ready_lead(sessions, ctx, *, research_status="ready", approve=True):
+def _ready_lead(sessions, ctx, *, research_status="ready", approve=True, url=ORIGINAL):
     with tenant_session(sessions, ctx) as s:
         cat = categories.upsert(s, slug="local", name="Local", description="News from the city")
         settings.put(s, "site.audience", "Local news for one city.")
         settings.put(s, "site.language", "es")
         settings.put(s, "site.house_style", "Write dates as 3 de diciembre.")
-        lead, _ = leads.get_or_create(s, source_url=ORIGINAL, title="Council approves budget")
-        for url, role, text_, link_only in (
-            (ORIGINAL, "original", "Original report text " * 50, False),
+        lead, _ = leads.get_or_create(s, source_url=url, title="Council approves budget")
+        for src_url, role, text_, link_only in (
+            (url, "original", "Original report text " * 50, False),
             (OTHER, "related", "Other report text " * 40, False),
             ("https://paywall.example/p", "related", None, True),
         ):
@@ -124,9 +124,9 @@ def _ready_lead(sessions, ctx, *, research_status="ready", approve=True):
                 ResearchSource(
                     tenant_id=ctx.tenant_id,
                     lead_id=lead.id,
-                    url=url,
-                    url_hash=leads.source_hash(url),
-                    outlet=url.split("/")[2],
+                    url=src_url,
+                    url_hash=leads.source_hash(src_url),
+                    outlet=src_url.split("/")[2],
                     outlet_name=None,
                     title="A title",
                     role=role,
@@ -183,6 +183,47 @@ def test_draft_and_line_edit(sessions, ctx, recorded):
     ):
         assert expected in prompt, expected
     assert recorded.events == [("before", False), ("after", "reservation-1", True, "platform")]
+
+
+def test_the_headline_comes_from_the_draft_never_copied():
+    own = "Riverside council passes 2027 budget after an 18-month row"
+    assert drafting.split_headline(f"<h1>{own}.</h1><p>Text.</p>", "Council approves budget") == (own, "<p>Text.</p>")
+    assert drafting.split_headline(f"# {own}\n<p>Text.</p>", "Council approves budget") == (own, "<p>Text.</p>")
+    # an h2 before the first paragraph is the headline when it reads like one...
+    assert drafting.split_headline(f"<h2>{own}</h2><p>Text.</p>", "Council approves budget")[0] == own
+    # ...and stays a section heading when it doesn't
+    assert drafting.split_headline("<h2>What happened</h2><p>Text.</p>", "Council approves budget") == (
+        None,
+        "<h2>What happened</h2><p>Text.</p>",
+    )
+    # a copy of the story's (source's) headline is never used, and never left in the body either
+    assert drafting.split_headline("<h2>Council approves budget!</h2><p>Text.</p>", "Council approves budget") == (
+        None,
+        "<p>Text.</p>",
+    )
+    assert (
+        drafting.own_headline("Tongue ruled out of the South Africa tour", "Tongue ruled out of South Africa tour")
+        is None
+    )
+    assert drafting.own_headline("Short", "Council approves budget") is None
+    assert drafting.own_headline("x" * 120, "Council approves budget") is None
+
+
+@pytest.mark.usefixtures("database")
+def test_the_article_gets_the_drafts_own_headline(sessions, ctx, recorded):
+    lead_id = _ready_lead(sessions, ctx)
+    own = "Riverside council passes 2027 budget after an 18-month row"
+    llm = FakeLLM(draft=[f"<h1>{own}</h1>" + body(450)], rewrite=[body(440)])
+    drafting.draft_lead(sessions, ctx, lead_id, llm)
+    _, revs, _ = _article(sessions, ctx, lead_id)
+    assert {r.title for r in revs} == {own} and "<h1" not in revs[0].body_html and own not in revs[0].body_html
+    assert "never the wording of the STORY line" in llm.prompt(0) and "<h1" not in llm.prompt(1)
+
+    copied = _ready_lead(sessions, ctx, url="https://original.example/news/other")
+    result = drafting.draft_lead(sessions, ctx, copied, FakeLLM(draft=["<h1>Council approves budget</h1>" + body(450)],
+                                                                rewrite=[body(440)]))  # fmt: skip
+    _, revs, _ = _article(sessions, ctx, copied)
+    assert revs[-1].title == "Council approves budget" and any("no headline of its own" in n for n in result.notes)
 
 
 @pytest.mark.usefixtures("database")
