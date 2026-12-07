@@ -79,8 +79,8 @@ def test_ai_illustrations_are_labelled_inside_the_file():
 
 
 class FakeLLM:
-    def __init__(self, *, check="fits", brief_ok=True):
-        self.check, self.brief_ok, self.calls = check, brief_ok, []
+    def __init__(self, *, check="fits", brief_ok=True, person=""):
+        self.check, self.brief_ok, self.person, self.calls, self.checked = check, brief_ok, person, [], []
 
     def complete(self, session, stage, messages, **kw):
         self.calls.append(stage)
@@ -88,12 +88,14 @@ class FakeLLM:
             if not self.brief_ok:
                 raise RuntimeError("down")
             reply = {"queries": ["riverside town hall"], "subject": "Riverside town hall", "scene": "a town hall model",
-                     "alt": "Riverside town hall"}  # fmt: skip
+                     "alt": "Riverside town hall", "person": self.person}  # fmt: skip
         elif self.check == "down":
             raise RuntimeError("vision model down")
         else:
+            self.checked.append(messages[1]["content"][0]["text"])
             fits = self.check == "fits" or (self.check == "second" and self.calls.count("image_check") > 1)
-            reply = {"fits": fits, "problem": "none" if fits else "wrong_subject", "reason": "checked"}
+            reply = {"fits": fits, "problem": "none" if fits else "wrong_subject", "reason": "checked",
+                     "alt": "The mayor speaking outside the town hall."}  # fmt: skip
         return type("R", (), {"text": json.dumps(reply)})()
 
     def image(self, session, prompt, **kw):
@@ -223,6 +225,42 @@ def test_the_vision_check_rejects_the_wrong_subject_and_fails_open(sessions, sit
     _run(sessions, site, FakeLLM(check="down"), sources_for(FakeWeb(files), api(commons_results=results)))
     img = _rows(sessions, site.ctx, site2)[0][0]
     assert img.check_result == "unavailable" and "used anyway" in img.check_note
+
+
+def test_a_photo_of_a_person_must_name_them():
+    c = image_search.Candidate("wikimedia", "https://upload.example.org/x.jpg",
+                               "https://commons.wikimedia.org/wiki/File:Albert_Einstein_sticks_his_tongue_1951.jpg",
+                               "Public domain", None, title="Albert Einstein sticks his tongue 1951")  # fmt: skip
+    assert not images.names_person(c, "Josh Tongue")  # a word of the name is not the person
+    assert images.names_person(c, "Albert Einstein")
+    by_address = image_search.Candidate("openverse", "https://upload.example.org/Vrinda_Dinesh_2024.jpg", None, "CC BY",
+                                        None, title="IMG_2041")  # fmt: skip
+    assert images.names_person(by_address, "Vrinda Dinesh") and not images.names_person(by_address, "Jhulan Goswami")
+
+
+@pytest.mark.usefixtures("database")
+def test_a_story_about_a_person_only_gets_a_photo_that_names_them(sessions, site):
+    article_id = _article(sessions, site.ctx)
+    files = {f"https://upload.example.org/{n}.jpg": (200, {}, BIG) for n in ("tongue", "player", "tongue-bowling")}
+    results = [
+        {"name": "Albert Einstein sticks his tongue 1951", "url": "https://upload.example.org/tongue.jpg"},
+        {"name": "Jhulan Goswami fielding", "url": "https://upload.example.org/player.jpg"},
+        {"name": "Josh Tongue bowling for Worcestershire", "url": "https://upload.example.org/tongue-bowling.jpg"},
+    ]
+    web = FakeWeb(files)
+    llm = FakeLLM(person="Josh Tongue")
+    _run(sessions, site, llm, sources_for(web, api(commons_results=[{**r, "licence": "CC BY 4.0"} for r in results])))
+    img = _rows(sessions, site.ctx, article_id)[0][0]
+    assert img.file_url.endswith("/tongue-bowling.jpg") and img.alt == "The mayor speaking outside the town hall."
+    assert web.hits("https://upload.example.org/tongue.jpg") == web.hits("https://upload.example.org/player.jpg") == 0
+    assert llm.checked == ["Story subject: Riverside town hall\nThe story is about: Josh Tongue\n"
+                           "File title: Josh Tongue bowling for Worcestershire\nThis is a photo for it."]  # fmt: skip
+
+    # no photo names them: an illustration, never someone else's photo
+    other = _article(sessions, site.ctx)
+    licensed = [{**r, "licence": "CC BY 4.0"} for r in results]
+    _run(sessions, site, FakeLLM(person="Vrinda Dinesh"), sources_for(FakeWeb(files), api(commons_results=licensed)))
+    assert _rows(sessions, site.ctx, other)[0][0].origin == "ai"
 
 
 @pytest.mark.usefixtures("database")

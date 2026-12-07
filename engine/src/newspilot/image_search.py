@@ -57,6 +57,7 @@ class Candidate:
     data: bytes = b""
     media_type: str = ""
     notes: list[str] = field(default_factory=list)
+    alt: str = ""  # what the image check saw in it
 
     @property
     def sha256(self) -> str:

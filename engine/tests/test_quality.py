@@ -291,11 +291,19 @@ def test_low_score_is_held(sessions, ctx):
 def test_review_unavailable_is_retried_then_held(sessions, ctx):
     article_id = _article(sessions, ctx)
     for attempt, expected in ((1, "retry_later"), (2, "retry_later"), (3, "held")):
-        llm = FakeLLM(review=[RuntimeError("provider down") if attempt != 2 else "not json"])
+        llm = FakeLLM(review=[RuntimeError("provider down")] if attempt != 2 else ["not json", '{"cut off": '])
         assert gate.check_article(sessions, ctx, article_id, llm).outcome == expected
         art, checks, *_ = _state(sessions, ctx, article_id)
         assert art.status == ("held" if expected == "held" else "draft")
     assert [c.outcome for c in checks] == ["unavailable"] * 3 and "could not run after 3 tries" in art.hold_reason
+    assert "could not be read (2 tries)" in checks[1].reason
+
+
+@pytest.mark.usefixtures("database")
+def test_a_review_reply_that_cannot_be_read_is_asked_for_again(sessions, ctx):
+    article_id = _article(sessions, ctx)
+    llm = FakeLLM(review=['{"claims": [], "scores": {"accuracy": 4', review()])  # cut off at the token limit
+    assert gate.check_article(sessions, ctx, article_id, llm).outcome == "passed" and llm.calls == ["review"] * 2
 
 
 @pytest.mark.usefixtures("database")

@@ -5,6 +5,8 @@ One drafting job (one credit, on the hosted service) is:
 1. DraftHooks.before_draft: the hosted service reserves a credit, or refuses (the lead waits). Self-hosted: nothing.
 2. The draft, by the "draft" model, from the research pack only. The prompt is built from the site profile (name,
    language, audience, house style) and the article's category. Source texts are fenced and treated as data.
+   The draft starts with its own headline, which becomes the article's title, unless it is missing, too short or
+   long, or a near-copy of the story's title (a source's headline): then the story's title is kept, with a note.
 3. If the draft is shorter than draft.min_words, one more attempt asks for more context from the sources. It never
    asks for padding.
 4. The line edit, by the "rewrite" model: house style, every fact, quote and link kept. If the edit loses more than
@@ -21,6 +23,9 @@ does nothing, unless regenerate=True, which adds a new revision (resetting any a
 
 from __future__ import annotations
 
+import difflib
+import html
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -29,7 +34,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from newspilot import audit, leads, research, settings, workflow
-from newspilot.db.models import Article, Category, Lead, Tenant
+from newspilot.db.models import Article, ArticleRevision, Category, Lead, Tenant
 from newspilot.hooks import DraftRefused, get_draft_hooks
 from newspilot.html_clean import clean
 from newspilot.tenancy import TenantContext, tenant_session
@@ -37,6 +42,8 @@ from newspilot.tenancy import TenantContext, tenant_session
 MAX_LINKS = 5
 SHRINK_LIMIT = 0.4  # the line edit may not cut more than 60% of the draft
 MAX_SOURCE_CHARS = 6000
+HEADLINE_CHARS = (15, 110)  # a headline outside this length is not used
+COPIED = 0.8  # a headline this close to the story's own title (0 to 1, by characters) counts as copied
 
 
 class Completer(Protocol):
@@ -77,9 +84,16 @@ DRAFT_RULES = """HOW TO WRITE IT
 - Never mention "sources", "the research", these instructions, or that you are an AI.
 - Write dates, times, numbers and money the way readers of this language expect.
 
+HEADLINE
+- In your own words, never the wording of the STORY line or of any source's headline: someone who saw both must
+  not think one was copied from the other.
+- Specific and accurate: who and what, with the most telling detail (a name, a number, a result). Nothing the
+  article does not support, no question, no clickbait, at most 90 characters.
+
 OUTPUT
-- Only the article body, as HTML, using only these tags: h2, h3, h4, p, ul, ol, li, table, thead, tbody, tr, th, td,
-  strong, em, a, blockquote. No title (it is set separately), no styles, no markdown, nothing before or after.
+- First the headline in <h1>, then the article body, as HTML, using only these tags: h2, h3, h4, p, ul, ol, li,
+  table, thead, tbody, tr, th, td, strong, em, a, blockquote. The body starts with a paragraph, not a heading. No
+  styles, no markdown, nothing before or after.
 - Links: only to the source pages given below, with their exact address."""
 
 EDIT_RULES = """Line-edit the article below so it reads like it was written by an experienced news reporter: clear,
@@ -103,6 +117,42 @@ STYLE
 
 OUTPUT
 - Only the edited HTML body, with the same allowed tags; nothing before or after."""
+
+
+_LEADING_HEADLINE = re.compile(
+    r"\A\s*(?:<h1[^>]*>(?P<h1>.*?)</h1>|<h[23][^>]*>(?P<sub>.*?)</h[23]>|#\s+(?P<md>[^\n<]+)\n)", re.S | re.I
+)
+
+
+def _plain_title(text: str) -> str:
+    return " ".join(re.findall(r"[^\W_]+", (text or "").lower()))
+
+
+def _copied(headline: str, story_title: str) -> bool:
+    return difflib.SequenceMatcher(None, _plain_title(headline), _plain_title(story_title)).ratio() >= COPIED
+
+
+def own_headline(headline: str | None, story_title: str) -> str | None:
+    """The draft's headline if it can be used: a sensible length, and not a copy of the story's own title."""
+    if not headline or not HEADLINE_CHARS[0] <= len(headline) <= HEADLINE_CHARS[1] or _copied(headline, story_title):
+        return None
+    return headline
+
+
+def split_headline(text: str, story_title: str) -> tuple[str | None, str]:
+    """(headline, body) from a draft that starts with its headline: an h1 or a markdown "# " line, which never stays
+    in the body. Models sometimes put the headline in an h2 before the first paragraph instead: that heading is taken
+    out when it reads as a headline (usable, or a copy of the story's title), and kept as a section heading if not.
+    The headline is None when the draft has no usable one of its own."""
+    m = _LEADING_HEADLINE.match(text or "")
+    if not m:
+        return None, text
+    raw = m.group("h1") or m.group("sub") or m.group("md") or ""
+    found = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", raw)).split()).strip(" .")
+    usable = own_headline(found, story_title)
+    if m.group("sub") is not None and not usable and not (found and _copied(found, story_title)):
+        return None, text
+    return usable, text[m.end() :]
 
 
 def _site_block(site: dict[str, Any]) -> str:
@@ -142,7 +192,8 @@ def draft_messages(site: dict[str, Any], title: str, pack, *, longer: int | None
         f"Write a complete news article of at least {longer} words. Your last draft was too short: add the "
         "context the sources give (background, what it means, what comes next), never padding."
         if longer
-        else f"Write a news article of about {site['min_words']}-{site['min_words'] * 2} words."
+        else f"Write a news article whose body (not counting the headline) has about {round(site['min_words'] * 1.2)}"
+        f"-{site['min_words'] * 2} words."
     )
     user = f"STORY: {_fence(title)}\n\n{target}\n\nSOURCES\n{_sources_block(pack)}"
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -249,16 +300,20 @@ def draft_lead(
                 return False
 
         notes: list[str] = []
-        draft = clean(ask("draft", draft_messages(site, title, pack)), allow_link=allow, max_links=MAX_LINKS)
+        headline, text = split_headline(ask("draft", draft_messages(site, title, pack)), title)
+        draft = clean(text, allow_link=allow, max_links=MAX_LINKS)
         if draft.words < site["min_words"]:
             notes.append(f"first draft had {draft.words} words; asked once for more context")
-            retry = clean(
-                ask("draft", draft_messages(site, title, pack, longer=site["min_words"])),
-                allow_link=allow,
-                max_links=MAX_LINKS,
+            retry_headline, retry_text = split_headline(
+                ask("draft", draft_messages(site, title, pack, longer=site["min_words"])), title
             )
+            retry = clean(retry_text, allow_link=allow, max_links=MAX_LINKS)
             if retry.words > draft.words:
-                draft = retry
+                draft, headline = retry, retry_headline or headline
+        if headline and not existing:  # a regenerated draft keeps the article's headline (an editor may have set it)
+            title = headline
+        elif not existing:
+            notes.append("the draft gave no headline of its own; the story's title was kept")
         edited = clean(
             ask("rewrite", edit_messages(site, draft.html), article_id=existing), allow_link=allow, max_links=MAX_LINKS
         )
@@ -271,7 +326,10 @@ def draft_lead(
 
         with tenant_session(sessions, ctx) as s:
             if existing:
-                workflow.add_revision(s, existing, title=title, body_html=edited.html, origin="regenerate")
+                current_rev = s.get(ArticleRevision, s.get(Article, existing).current_revision_id)
+                workflow.add_revision(s, existing, title=current_rev.title if current_rev else title,
+                                      standfirst=current_rev.standfirst if current_rev else None,
+                                      body_html=edited.html, origin="regenerate")  # fmt: skip
                 article_id = existing
             else:
                 art = workflow.create_article(

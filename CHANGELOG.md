@@ -3,6 +3,22 @@
 All notable changes to NewsPilot AI. Versions follow [semantic versioning](https://semver.org); while the version is
 0.x, a minor version may include breaking changes, and they are listed here.
 
+## 0.1.2
+
+- **Headlines:** the draft now writes its own headline, which becomes the article's title. Before, every article kept
+  the feed item's title, a copy of the source's headline. A headline that is missing, too short or long, or a
+  near-copy of the source's is not used: the feed's title is kept, with a note on the idea.
+- **Photos of people:** when a story is about a named person, a photo from Wikimedia Commons or Openverse is only
+  used if its title or address names that person, and the vision check is shown the file's title. Vision models
+  cannot tell people apart, and a word in a name is not a match (a photo of a rose for a person called Rose).
+  With no photo of them, the article gets an illustration, never a photo of someone else.
+- The alt text of a photo describes what the image check saw in it, not what the search hoped to find.
+- Drafts are asked for a body of 1.2 to 2 times draft.min_words, not counting the headline, so that the line edit
+  does not leave them just short of the minimum.
+- **Quality review:** a reply that cannot be read (cut off, or not JSON) is asked for once more before the check
+  counts as not run, and the review's default token limit is 8,000 (from 4,000): reasoning models spent the whole
+  budget on hidden reasoning and the reply was cut off.
+
 ## 0.1.1
 
 - The Directus guide explains the limits of a self-hosted Directus 12 without a licence: at most 3 people in the app,
