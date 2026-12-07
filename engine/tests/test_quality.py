@@ -253,22 +253,23 @@ def test_must_fix_problem_is_fixed_and_rechecked(sessions, ctx):
 
 
 @pytest.mark.usefixtures("database")
-def test_still_failing_after_two_fix_rounds_is_held(sessions, ctx):
+def test_still_failing_after_three_fix_rounds_is_held(sessions, ctx):
     bad = good_article() + "<p>The budget is 9,999,000.</p>"
     article_id = _article(sessions, ctx, bad)
     last = len(quality.blocks(bad))
     claim = {"block": last, "verdict": "unsupported", "note": "not in sources"}
     llm = FakeLLM(
-        review=[review(claims=[claim])] * 3,
+        review=[review(claims=[claim])] * 4,
         draft=[
             {"edits": [{"block": last, "html": "<p>The budget is 4,500,000 now.</p>"}]},
             {"edits": [{"block": last, "html": "<p>The budget is 4,500,000 in total.</p>"}]},
+            {"edits": [{"block": last, "html": "<p>The budget is 4,500,000 overall.</p>"}]},
         ],
     )
     result = gate.check_article(sessions, ctx, article_id, llm)
     art, _, revs, _ = _state(sessions, ctx, article_id)
-    assert result.outcome == "held" and result.fix_rounds == 2 and art.status == "held"
-    assert "unsupported claim" in art.hold_reason and [r.origin for r in revs][-2:] == ["quality_fix"] * 2
+    assert result.outcome == "held" and result.fix_rounds == gate.MAX_FIX_ROUNDS == 3 and art.status == "held"
+    assert "unsupported claim" in art.hold_reason and [r.origin for r in revs][-3:] == ["quality_fix"] * 3
 
 
 @pytest.mark.usefixtures("database")
@@ -327,3 +328,63 @@ def test_only_unapproved_articles_are_checked_and_results_are_permanent(sessions
         gate.check_article(sessions, ctx, article_id, FakeLLM())
     with pytest.raises(ProgrammingError, match="permission denied"), tenant_session(sessions, ctx) as s:
         s.execute(text("UPDATE article_checks SET outcome = 'passed'"))
+
+
+# ── linking a source the article names ─────────────────────────────────────────────────────────────────────────
+
+NAMED = [
+    {"url": "https://www.ledger.co.uk/news/articles/abc", "outlet": "Ledger News", "domain": "www.ledger.co.uk"},
+    {"url": "https://www.theherald.com/news/x?utm_source=feed", "outlet": "", "domain": "www.theherald.com"},
+]
+
+
+def test_outlet_names_come_from_the_name_and_the_domain():
+    assert quality.outlet_names(NAMED[0]) == ["Ledger News", "ledger"]
+    assert quality.outlet_names(NAMED[1]) == ["theherald", "herald"]
+    gazette = {"outlet": "The Gazette", "domain": "www.thegazette.com"}
+    assert quality.outlet_names(gazette) == ["The Gazette", "thegazette", "Gazette"]
+
+
+def test_the_first_mention_of_a_source_becomes_its_link():
+    html = ("<h2>What the Ledger said</h2><p>Selectors met on Monday.</p>"
+            "<p>The Herald reported concerns. The Ledger says the board will decide.</p>")  # fmt: skip
+    out = quality.link_a_source(html, NAMED)
+    # the original (listed first) wins; headings are never linked; only one link is added
+    assert out == ("<h2>What the Ledger said</h2><p>Selectors met on Monday.</p><p>The Herald reported concerns. "
+                   'The <a href="https://www.ledger.co.uk/news/articles/abc">Ledger</a> says the board will '
+                   "decide.</p>")  # fmt: skip
+    assert quality.code_checks(out + para(1), NAMED, min_words=1, max_copy_run=30, max_quote_words=30).linked_sources
+
+
+def test_a_second_source_is_linked_when_the_first_is_not_named():
+    out = quality.link_a_source("<p>As the Herald reported, the plan stalled.</p>", NAMED)
+    assert '<a href="https://www.theherald.com/news/x?utm_source=feed">Herald</a> reported' in out
+
+
+def test_an_article_already_crediting_a_source_or_naming_none_is_unchanged():
+    linked = '<p>The <a href="https://www.theherald.com/news/x">Herald</a> and the Ledger reported it.</p>'
+    assert quality.link_a_source(linked, NAMED) == linked  # the same page without tracking counts as linked
+    unnamed = "<p>Selectors met on Monday and named the squad.</p>"
+    assert quality.link_a_source(unnamed, NAMED) == unnamed
+    inside = '<p>Read <a href="https://example.org/">the Ledger story</a> on another site.</p>'
+    assert quality.link_a_source(inside, NAMED) == inside  # never a link inside a link
+
+
+@pytest.mark.usefixtures("database")
+def test_a_draft_naming_its_source_without_a_link_is_linked_in_code_and_passes(sessions, ctx):
+    unlinked = "<h2>What happened</h2><p>The council approved the plan, the Original reported.</p>"
+    article_id = _article(sessions, ctx, unlinked + "".join(para(i) for i in range(8)))
+    llm = FakeLLM(review=[review()])
+    result = gate.check_article(sessions, ctx, article_id, llm)
+    art, checks, revs, _ = _state(sessions, ctx, article_id)
+    assert result.outcome == "passed" and result.fix_rounds == 0 and llm.calls == ["review"]  # no AI call to link
+    assert revs[-1].origin == "quality_fix" and f'the <a href="{ORIGINAL}">Original</a> reported' in revs[-1].body_html
+    assert len(checks) == 1 and checks[0].content_hash == revs[-1].content_hash and art.status == "in_review"
+
+
+@pytest.mark.usefixtures("database")
+def test_a_draft_naming_no_source_is_still_held_for_credit(sessions, ctx):
+    article_id = _article(sessions, ctx, "<p>The council approved the plan.</p>" + "".join(para(i) for i in range(8)))
+    result = gate.check_article(sessions, ctx, article_id, FakeLLM(review=[review()]))
+    art, _, revs, _ = _state(sessions, ctx, article_id)
+    assert result.outcome == "held" and "links none of its sources" in art.hold_reason and len(revs) == 1

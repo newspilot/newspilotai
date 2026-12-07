@@ -1,4 +1,4 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """NewsPilot AI engine: human-approved, source-cited news automation."""
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"

@@ -9,6 +9,9 @@ For the article's current revision:
 3. If there are must-fix problems in specific paragraphs, the writing model ("draft" step, not the reviewer) rewrites
    only those paragraphs, and each edit is validated (no new numbers, same kind of paragraph, links only to
    sources). The result is saved as a "quality_fix" revision and checked again, for at most MAX_FIX_ROUNDS rounds.
+   Before each check, an article that names a source's outlet but links none of its sources gets that mention
+   linked, in code (quality.link_a_source), also as a "quality_fix" revision; it costs no AI call and is not a fix
+   round.
 4. Passing needs all of these:
    - no must-fix problem from the code or the review, and no unsupported or contradicted claim;
    - a score of at least quality.min_score;
@@ -35,7 +38,7 @@ from newspilot import audit, leads, linking, quality, research, settings, workfl
 from newspilot.db.models import Article, ArticleCheck, ArticleRevision, Lead, Tenant
 from newspilot.tenancy import TenantContext, is_human, tenant_session
 
-MAX_FIX_ROUNDS = 2
+MAX_FIX_ROUNDS = 3
 REVIEW_READ_TRIES = 2  # a review reply that cannot be read is asked for once more before the check counts as not run
 REVIEW_ATTEMPTS = 3
 GATE_STATUSES = ("draft", "held", "in_review")
@@ -73,7 +76,17 @@ def _context(s: Session, ctx: TenantContext, article_id: uuid.UUID) -> dict[str,
     return {
         "lead_id": art.lead_id,
         "revision": (rev.id, rev.content_hash, rev.title, rev.standfirst, rev.body_html),
-        "sources": [{"url": r.url, "text": r.body or "", "role": r.role, "link_only": r.link_only} for r in pack],
+        "sources": [
+            {
+                "url": r.url,
+                "text": r.body or "",
+                "role": r.role,
+                "link_only": r.link_only,
+                "outlet": r.outlet_name or "",
+                "domain": r.outlet,
+            }
+            for r in pack
+        ],
         "site": s.get(Tenant, ctx.tenant_id).name,
         "language": settings.get(s, "site.language"),
         "min_words": settings.get(s, "draft.min_words"),
@@ -196,8 +209,21 @@ def check_article(
     source_text = " ".join(s["text"] for s in data["sources"] if s["text"] and not s["link_only"])
     rev = data["revision"]
     fix_rounds = 0
+    tried_link: set[uuid.UUID] = set()
     while True:
         html = rev[4]
+        if rev[0] not in tried_link:  # names a source but links none (a fix may drop a link too): link it in code
+            tried_link.add(rev[0])
+            with_link = quality.link_a_source(html, data["sources"])
+            if with_link != html:
+                with tenant_session(sessions, ctx) as s:
+                    if _still_current(s, article_id, rev) is None:
+                        return GateResult(article_id, "retry_later", reason="the article changed while it was checked")
+                    new = workflow.add_revision(s, article_id, title=rev[2], standfirst=rev[3], body_html=with_link,
+                                                origin="quality_fix")  # fmt: skip
+                rev = (new.id, new.content_hash, new.title, new.standfirst, new.body_html)
+                html = rev[4]
+                tried_link.add(rev[0])
         findings = quality.code_checks(
             html,
             data["sources"],
