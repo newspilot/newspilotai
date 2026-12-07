@@ -3,6 +3,17 @@
 All notable changes to NewsPilot AI. Versions follow [semantic versioning](https://semver.org); while the version is
 0.x, a minor version may include breaking changes, and they are listed here.
 
+## 0.1.3
+
+- **Source links:** an article must link at least one of its sources, and drafts sometimes named the outlet they
+  drew on ("the Ledger reported") without linking it, which held the article. The quality check now links that
+  mention itself, in code: the first place the article names a source's outlet (the original report first, never in
+  a heading or an existing link) becomes a link to that source's page, saved as a "quality_fix" revision. It costs no
+  AI call and is not a fix round. An article that names no source is still held.
+- A link to a source counts when it is the same page in another form (tracking parameters, `&amp;`), as the drafting
+  step already allowed.
+- The quality check makes up to 3 automatic fix rounds before holding an article (from 2).
+
 ## 0.1.2
 
 - **Headlines:** the draft now writes its own headline, which becomes the article's title. Before, every article kept

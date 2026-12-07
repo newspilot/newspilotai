@@ -26,6 +26,7 @@ There, they find little, and the AI review carries the weight.
 
 from __future__ import annotations
 
+import html as htmllib
 import json
 import re
 from dataclasses import dataclass, field
@@ -176,13 +177,12 @@ def code_checks(
     if f.ngram_share > MAX_NGRAM_SHARE:
         f.issues.append(Issue("copying", "must", f"{int(f.ngram_share * 100)}% of the article repeats one source"))
 
-    links = set(_HREF.findall(html))
-    source_urls = {s["url"] for s in sources}
-    f.linked_sources = len(links & source_urls)
+    links = _linked(html)
+    f.linked_sources = len(links & {u for u in map(_norm, (s["url"] for s in sources)) if u})
     original = next((s for s in readable if s.get("role") == "original"), None)
     if not f.linked_sources:
         f.issues.append(Issue("credit", "must", "the article links none of its sources"))
-    elif original and original["url"] not in links:
+    elif original and _norm(original["url"]) not in links:
         f.issues.append(Issue("credit", "polish", "the original report is not linked"))
 
     sentences = [s.strip() for s in _SENTENCE.split(text) if len(s.split()) >= 6]
@@ -318,6 +318,78 @@ def score(findings: Findings, review: Review) -> int:
     penalty += sum(10 if c["verdict"] == "contradicted" else 5 for c in review.claims if c["verdict"] != "supported")
     penalty += sum(10 for i in review.issues if i["severity"] == "must")
     return int(max(0, min(100, base - min(penalty, 80))))
+
+
+# ── linking a source the article names ─────────────────────────────────────────────────────────────────────────
+
+_TAG = re.compile(r"(<[^>]+>)")
+_SUFFIXES = ("co.uk", "org.uk", "ac.uk", "com.au", "net.au", "co.in", "co.nz", "co.za", "com.br", "co.jp")
+
+
+def _norm(url: str) -> str | None:
+    from newspilot.leads import normalize_url
+
+    try:
+        return normalize_url(htmllib.unescape(url))
+    except ValueError:
+        return None
+
+
+def _linked(html: str) -> set[str]:
+    return {u for u in map(_norm, _HREF.findall(html)) if u}
+
+
+def outlet_names(source: dict[str, Any]) -> list[str]:
+    """How an article may name a source's outlet: its name ("The Guardian", "Guardian") and its domain's own label
+    ("bbc" for www.bbc.co.uk), longest first."""
+    names = []
+    name = " ".join((source.get("outlet") or "").split())
+    if name and "." not in name:
+        names += [name, re.sub(r"^the\s+", "", name, flags=re.I)]
+    host = (source.get("domain") or "").lower().removeprefix("www.")
+    for suffix in _SUFFIXES:
+        if host.endswith("." + suffix):
+            host = host[: -len(suffix) - 1] + ".x"
+            break
+    labels = host.split(".")
+    if len(labels) >= 2:
+        label = labels[-2]
+        names += [label, label.removeprefix("the")]
+    unique = {n.lower(): n for n in reversed(names) if len(n) >= 3}  # one of each, case aside: the first spelling
+    return sorted(unique.values(), key=len, reverse=True)
+
+
+def link_a_source(html: str, sources: list[dict[str, Any]]) -> str:
+    """For an article that links none of its sources: the first place it names a source's outlet (the original report
+    first) becomes a link to that source's page, so the article credits what it names. Headings and existing links
+    are left alone, and an article that names no source is returned unchanged (the check then holds it)."""
+    if _linked(html) & {u for u in map(_norm, (s["url"] for s in sources)) if u}:
+        return html
+    parts = _TAG.split(html)
+    for src in sources:
+        if not _norm(src["url"]):
+            continue
+        for name in outlet_names(src):
+            pattern = re.compile(r"(?<!\w)" + re.escape(name) + r"(?!\w)", re.I)
+            in_link = in_heading = 0
+            for i, part in enumerate(parts):
+                if i % 2:  # a tag
+                    tag = re.match(r"<(/?)([a-z0-9]+)", part.lower())
+                    if tag:
+                        step = -1 if tag.group(1) else 1
+                        if tag.group(2) == "a":
+                            in_link = max(0, in_link + step)
+                        elif tag.group(2) in ("h1", "h2", "h3", "h4", "h5", "h6"):
+                            in_heading = max(0, in_heading + step)
+                    continue
+                if in_link or in_heading:
+                    continue
+                m = pattern.search(part)
+                if m:
+                    href = htmllib.escape(src["url"], quote=True)
+                    parts[i] = f'{part[: m.start()]}<a href="{href}">{m.group(0)}</a>{part[m.end() :]}'
+                    return "".join(parts)
+    return html
 
 
 # ── fixing flagged paragraphs ───────────────────────────────────────────────────────────────────────────────────
