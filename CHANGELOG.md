@@ -3,6 +3,15 @@
 All notable changes to NewsPilot AI. Versions follow [semantic versioning](https://semver.org); while the version is
 0.x, a minor version may include breaking changes, and they are listed here.
 
+## 0.1.4
+
+- **No notes in the copy:** the automatic fix sometimes replaced an unsupported detail with a note about it ("The
+  sources do not specify..."), which then cost another fix round to remove. The fix prompt now asks for reader copy
+  only and lets the model remove a paragraph (`<p>`) with nothing supportable left; a fix that adds such a note is
+  rejected; and the code checks treat a note about the sources or to an editor ("Editor's note") as a must-fix
+  problem in its paragraph, whichever step wrote it. Reporting on sources ("sources close to the board did not
+  comment", "reports differ") is not affected. Checks are recorded as version 2.
+
 ## 0.1.3
 
 - **Source links:** an article must link at least one of its sources, and drafts sometimes named the outlet they

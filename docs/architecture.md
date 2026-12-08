@@ -132,12 +132,15 @@ editor; it never publishes it.
 - **Quality gate** (`newspilot.quality`, `newspilot.gate`):
   - **Code checks:** length; numbers not found in any source; copying (a run of `quality.max_copy_run` words in
     one paragraph, or over 15% of the article, from one source, quotes excepted); quotations over
-    `quality.max_quote_words`; no source linked; repeated sentences; empty headings and one-item lists.
+    `quality.max_quote_words`; no source linked; repeated sentences; empty headings and one-item lists; and notes
+    written about the sources or to an editor instead of for readers ("The sources do not specify...", "Editor's
+    note"), a must-fix problem in its paragraph (English phrases; the prompts ask for the same in every language).
   - **One AI review** (`review` step): claim verdicts, scores, issues and **information gain** (0 to 5), plus the
     share of sentences that restate the original.
   - **Fixing:** must-fix problems in specific paragraphs are rewritten by the writing model, and each edit is
-    validated (no new numbers, same kind of paragraph, links only to sources). This happens at most twice, each
-    time as a `quality_fix` revision, and is checked again.
+    validated (no new numbers, no note about the sources, same kind of paragraph, links only to sources). A
+    paragraph with nothing supportable left can be removed (a paragraph only, never a heading or list item). This
+    happens up to three times, each time as a `quality_fix` revision, and is checked again.
   - **Passing** needs no must-fix problem, no unsupported or contradicted claim, a score of at least
     `quality.min_score`, information gain of at least `info_gain.min` (and no heavy restating), and a credited
     source. A passing article goes to review, or is auto-approved in auto mode with exactly these results. Anything
