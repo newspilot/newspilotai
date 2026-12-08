@@ -39,7 +39,7 @@ NGRAM = 8
 MAX_NGRAM_SHARE = 0.15
 MAX_QUOTE_WORDS = 30  # default for quality.max_quote_words
 RESTATED_SIMILARITY = 0.7
-VERSION = 1
+VERSION = 2  # 2: notes about the sources or to the editor are a must-fix problem
 
 _WORD = re.compile(r"\w+", re.UNICODE)
 _NUMBER = re.compile(r"(?<![\w.,])\d[\d.,]*\d|(?<![\w.,])\d\d")
@@ -47,6 +47,28 @@ _QUOTE = re.compile(r"[\"“„«»”]([^\"“”„«»]{1,2000})[\"”“»«
 _SENTENCE = re.compile(r"(?<=[.!?。！？])\s+")
 _BLOCK = re.compile(r"<(p|li|h[2-4]|blockquote|td|th)>(.*?)</\1>", re.S)
 _HREF = re.compile(r'<a href="([^"]+)">')
+# Writing about the material instead of for readers: an AI step's note that slipped into the copy ("The sources do
+# not specify...", "Editor's note: ..."). English only; the prompts ask for the same in every language. Sources the
+# article reports on ("sources close to the board did not comment", "reports differ") are news, and don't match.
+_NOTES = [re.compile(p, re.I) for p in (
+    r"\beditor[’']?s note\b",
+    r"\bnote to (?:the )?editors?\b",
+    r"\b(?:the|these|our|available|provided|given|research) sources?(?:\s+\w+){0,3}?\s+(?:do|does|did)(?:\s+not|n[’']t)"
+    r"\s+(?:specify|say|mention|state|confirm|include|give|provide|name|report|indicate|detail|clarify|make clear)",
+    r"\bnot (?:specified|mentioned|stated|given|confirmed|named|reported|included)"
+    r" (?:in|by) (?:the|any|these) sources?\b",
+    r"\b(?:the|these) sources? (?:are|is|were|was) (?:unclear|silent)\b",
+    r"\b(?:according to|based on|from) the (?:provided|available|given|research) (?:sources?|material|text)\b",
+)]  # fmt: skip
+
+
+def notes(text: str) -> list[str]:
+    """Sentences in this text that talk about the sources or to an editor rather than to readers."""
+    found = []
+    for sentence in _SENTENCE.split(text or ""):
+        if any(p.search(sentence) for p in _NOTES):
+            found.append(sentence.strip())
+    return found
 
 
 @dataclass
@@ -192,6 +214,10 @@ def code_checks(
         if any(len(toks & t) >= 0.9 * max(len(toks), len(t)) for t in seen):
             f.issues.append(Issue("repeats", "polish", f"a sentence is repeated: {s[:80]}"))
         seen.append(toks)
+
+    for n, (_tag, block_text) in enumerate(blocks(html), 1):
+        for note in notes(block_text)[:1]:
+            f.issues.append(Issue("notes", "must", f"a note about the sources, not for readers: {note[:120]}", n))
 
     tags = [t for t, _ in blocks(html)]
     for i, t in enumerate(tags):
@@ -402,7 +428,11 @@ Rules for each fix:
   contain.
 - Copied passages: say it in your own words, or quote at most {max_quote} words with quotation marks and credit.
 - Keep the paragraph's kind (a paragraph stays a paragraph, a list item stays a list item) and keep its links.
+- Write for readers. Never write about the sources, this review or what is missing ("The sources do not specify...",
+  "It is not confirmed by the sources", "Editor's note"): leave an unsupported detail out instead. Where named
+  outlets disagree, saying so in one sentence is fine.
 - If a paragraph cannot be fixed from the sources, return it with the problem removed, even if that makes it shorter.
+  If nothing in a paragraph (<p>) can stay, return "" as its html and it is removed.
 
 ARTICLE (numbered):
 {numbered}
@@ -453,7 +483,9 @@ def apply_fixes(
     """The article with each acceptable edit applied, and the paragraph numbers changed.
 
     An edit is rejected unless it is for a flagged paragraph, keeps the paragraph's kind, adds no number that is not
-    already in the paragraph or the sources, and still has text after cleaning. Links are cleaned as for drafts."""
+    already in the paragraph or the sources, adds no note about the sources (notes()), and still has text after
+    cleaning; an empty edit removes a paragraph (<p>, never a heading or list item). Links are cleaned as for
+    drafts."""
     from newspilot.html_clean import clean
 
     start, end = reply.find("{"), reply.rfind("}")
@@ -475,12 +507,18 @@ def apply_fixes(
         if n not in problems or not 1 <= n <= len(spans) or n in accepted:
             continue
         old = spans[n - 1]
+        if not str(e.get("html") or "").strip():
+            if old.group(1) == "p":  # nothing of it could stay: removed
+                accepted[n] = ""
+            continue
         cleaned = clean(str(e.get("html") or ""), allow_link=allow_link, max_links=5).html
         m = _BLOCK.fullmatch(cleaned)
         if not m or m.group(1) != old.group(1) or not text_of(m.group(2)):
             continue
         if numbers(text_of(cleaned)) - numbers(text_of(old.group(0))) - allowed_numbers:
             continue  # a new number from nowhere
+        if set(notes(text_of(cleaned))) - set(notes(text_of(old.group(0)))):
+            continue  # a note about the sources instead of a fix
         accepted[n] = cleaned
     out = html
     for n in sorted(accepted, reverse=True):

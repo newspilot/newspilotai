@@ -118,6 +118,48 @@ def test_fixes_are_validated():
     assert "made-up.example" not in out
 
 
+def test_notes_about_the_sources_are_told_from_reporting():
+    leaked = [
+        "The sources do not specify the NOC status of Amir or Ghafari.",
+        "The available sources don't say when he returns.",
+        "His age is not given in the sources.",
+        "Editor's note: check the score.",
+        "According to the provided material, the plan was approved.",
+    ]
+    news = [
+        "Sources close to the board did not comment.",
+        "Reports differ on whether the decisions are final.",
+        "The sources said he will not play.",
+        "The Herald reported that the council would not meet.",
+    ]
+    assert all(quality.notes(t) for t in leaked) and not any(quality.notes(t) for t in news)
+
+
+def test_a_note_in_the_article_is_a_must_fix_problem_in_its_paragraph():
+    html = good_article() + "<p>The plan was approved. The sources do not specify the cost of the land.</p>"
+    f = quality.code_checks(html, SOURCES, min_words=10)
+    notes = [i for i in f.issues if i.check == "notes"]
+    assert len(notes) == 1 and notes[0].severity == "must" and notes[0].block == len(quality.blocks(html))
+
+
+def test_a_fix_that_writes_a_note_is_rejected_and_an_empty_paragraph_is_removed():
+    html = (
+        "<p>The council met on Monday and backed it.</p><h2>Next</h2><p>Unsupported claim here.</p><ul><li>A.</li></ul>"
+    )
+    problems = {1: ["x"], 2: ["y"], 3: ["z"], 4: ["w"]}
+    note = json.dumps({"edits": [{"block": 1, "html": "<p>The sources do not specify when the council met.</p>"}]})
+    assert quality.apply_fixes(html, note, problems, SOURCE_TEXT, lambda u: True)[1] == []
+    removed = json.dumps({"edits": [{"block": 3, "html": ""}, {"block": 2, "html": ""}, {"block": 4, "html": ""}]})
+    out, changed = quality.apply_fixes(html, removed, problems, SOURCE_TEXT, lambda u: True)
+    assert changed == [3] and "Unsupported claim" not in out  # a paragraph only: never a heading or a list item
+    assert out == "<p>The council met on Monday and backed it.</p><h2>Next</h2><ul><li>A.</li></ul>"
+
+
+def test_the_fix_prompt_asks_for_reader_copy():
+    prompt = quality.fix_messages("Site", "English", "<p>x</p>", {1: ["y"]}, SOURCES, max_quote=30)[0]["content"]
+    assert "Never write about the sources" in prompt and 'return "" as its html' in prompt
+
+
 # ── the gate against the database ───────────────────────────────────────────────────────────────────────────────
 
 
@@ -250,6 +292,19 @@ def test_must_fix_problem_is_fixed_and_rechecked(sessions, ctx):
     assert result.outcome == "passed" and result.fix_rounds == 1 and llm.calls == ["review", "draft", "review"]
     assert revs[-1].origin == "quality_fix" and "4,500,000" in revs[-1].body_html
     assert [c.outcome for c in checks] == ["held", "passed"] and art.status == "in_review"
+
+
+@pytest.mark.usefixtures("database")
+def test_a_note_left_in_a_draft_is_fixed_before_it_passes(sessions, ctx):
+    leaked = good_article() + "<p>The homes are near the docks. The sources do not specify the builder.</p>"
+    article_id = _article(sessions, ctx, leaked)
+    last = len(quality.blocks(leaked))
+    llm = FakeLLM(review=[review(), review()],  # the review missed it: the code check holds it
+                  draft=[{"edits": [{"block": last, "html": "<p>The homes are near the docks.</p>"}]}])  # fmt: skip
+    result = gate.check_article(sessions, ctx, article_id, llm)
+    art, checks, revs, _ = _state(sessions, ctx, article_id)
+    assert result.outcome == "passed" and result.fix_rounds == 1 and "do not specify" not in revs[-1].body_html
+    assert "not for readers" in checks[0].reason and checks[0].outcome == "held"
 
 
 @pytest.mark.usefixtures("database")
