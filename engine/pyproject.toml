@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "newspilot"
-version = "0.1.4"
+version = "0.1.5"
 description = "NewsPilot AI engine: human-approved, source-cited news automation"
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -29,7 +29,7 @@ dependencies = [
     "sqlalchemy>=2.0,<3",
     "alembic>=1.13,<2",
     "psycopg[binary]>=3.2,<4",
-    "cryptography>=43,<47",
+    "cryptography>=50,<52",  # 50: fixes PYSEC-2026-3552 and -3553/-3554 (key handling)
     "httpx>=0.27,<1",
     "feedparser>=6.0.11,<7",
     "starlette>=1.0,<2",

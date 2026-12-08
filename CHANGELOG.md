@@ -3,6 +3,11 @@
 All notable changes to NewsPilot AI. Versions follow [semantic versioning](https://semver.org); while the version is
 0.x, a minor version may include breaking changes, and they are listed here.
 
+## 0.1.5
+
+- **Security:** requires `cryptography` 50 or newer (up to 51), which fixes PYSEC-2026-3552, PYSEC-2026-3553 and
+  PYSEC-2026-3554 in the library that encrypts each site's stored keys and connections. Nothing else changes.
+
 ## 0.1.4
 
 - **No notes in the copy:** the automatic fix sometimes replaced an unsupported detail with a note about it ("The
