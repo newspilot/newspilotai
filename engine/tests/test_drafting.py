@@ -323,3 +323,12 @@ def test_hooks_from_environment(tmp_path, monkeypatch):
     monkeypatch.delenv("NEWSPILOT_DRAFT_HOOKS")
     assert isinstance(hooks.get_draft_hooks(), hooks.NoHooks)
     hooks.set_draft_hooks(None)
+
+
+def test_line_edit_cuts_machine_patterns_but_keeps_facts():
+    rules = drafting.EDIT_RULES
+    for pattern in ("not just X, but Y", "marks a pivotal moment", "serves as", "highlighting the importance of",
+                    "repeats its heading"):  # fmt: skip
+        assert pattern in rules
+    assert "Every fact, figure, date, name, quote and attribution" in rules  # the facts stay, whatever the style
+    assert "Never add a fact." in rules

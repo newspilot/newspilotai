@@ -3,6 +3,15 @@
 All notable changes to NewsPilot AI. Versions follow [semantic versioning](https://semver.org); while the version is
 0.x, a minor version may include breaking changes, and they are listed here.
 
+## 0.1.6
+
+- **Clearer line edit:** the line-edit step now also cuts the sentence patterns that read as machine-written, not
+  only stock words: "not just X, but Y" contrasts with a claim nobody made, closing lines that repeat the paragraph,
+  inflated significance ("marks a pivotal moment"), "serves as" or "boasts" for "is" or "has", trailing "-ing"
+  commentary, and first sentences that repeat their heading. It keeps every fact, as before, and keeps any real
+  contrast or consequence. The patterns are adapted from Humanizer (github.com/blader/humanizer, MIT). No new
+  AI call: the same step, with clearer instructions.
+
 ## 0.1.5
 
 - **Security:** requires `cryptography` 50 or newer (up to 51), which fixes PYSEC-2026-3552, PYSEC-2026-3553 and
