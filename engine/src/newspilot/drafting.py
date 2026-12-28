@@ -96,6 +96,8 @@ OUTPUT
   styles, no markdown, nothing before or after.
 - Links: only to the source pages given below, with their exact address."""
 
+# Some STYLE patterns below (staged contrasts, closing verdicts, inflated significance, "serves as", trailing -ing
+# commentary, headings echoed in the first sentence) are adapted from Humanizer, github.com/blader/humanizer (MIT).
 EDIT_RULES = """Line-edit the article below so it reads like it was written by an experienced news reporter: clear,
 confident, specific and natural.
 
@@ -111,9 +113,17 @@ CUT, NEVER ADD
 
 STYLE
 - Vary sentence length, lead each paragraph with its most important fact, prefer the concrete to the vague.
-- Avoid the stock phrases and patterns that read as machine-written in this language (in English, for example:
-  "Furthermore", "Moreover", "It is worth noting", "delve", "landscape", "game-changer", rhetorical questions,
-  em-dashes, and three-item lists in every sentence).
+- State things plainly. Cut the patterns that read as machine-written in this language. In English, for example:
+  - stock words and connectors ("Furthermore", "Moreover", "It is worth noting", "delve", "landscape",
+    "game-changer"), rhetorical questions, em-dashes, and three-item lists in every sentence;
+  - a "not just X, but Y" contrast with a claim nobody made: keep the real point, drop the staging;
+  - a closing line that only repeats the paragraph ("That is the real story", "This matters because");
+  - inflated significance ("marks a pivotal moment", "a testament to", "sets the stage for", "a new era");
+  - "serves as", "stands as" or "boasts" where "is" or "has" will do;
+  - a trailing "-ing" phrase that comments instead of reporting ("highlighting the importance of",
+    "underscoring the need for");
+  - a first sentence that repeats its heading, and sentences about the article itself ("This article looks at").
+- Keep every real contrast, consequence and significance the facts show: cut only the staging around them.
 
 OUTPUT
 - Only the edited HTML body, with the same allowed tags; nothing before or after."""
