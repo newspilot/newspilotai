@@ -113,6 +113,7 @@ Every install needs PostgreSQL 16 or newer and a Directus. The Compose bundle an
 | [The website](docs/website.md) | What it shows, and what stays private |
 | [The newsletter](docs/newsletter.md) | Email, sign-up, and sending |
 | [Slack](docs/slack.md) | Approving story ideas in Slack |
+| [The articles API](docs/api.md) | Published articles as JSON, for n8n and your own apps |
 | [Images](docs/images.md) | Licensed photos, press images and illustrations |
 | [Settings](docs/settings.md) | Every setting, and why there are few |
 | [The database](docs/database.md) | Roles, row-level security, the master key, backups |
@@ -129,7 +130,7 @@ running your own site: every step of the pipeline and every quality gate is here
 | Pipeline and quality gates | All of it | The same engine |
 | Admin | The admin panel | A fuller admin, with plans, billing and team features |
 | Publishing | A built-in website, and Directus | Also WordPress, Ghost and Webflow connectors, a WordPress plugin, themes and custom domains |
-| For developers | The database and the command line | An articles API with SDKs, and webhooks |
+| For developers | A read-only articles API, an n8n node, the database and the command line | Also webhooks |
 | Models | You choose them | Chosen and tested by NewsPilot AI |
 
 ## How it is organised
@@ -138,6 +139,7 @@ running your own site: every step of the pipeline and every quality gate is here
 |---|---|
 | `engine/` | The Python engine (the `newspilot` package): storage, pipeline, quality gates, worker, admin panel, website |
 | `deploy/` | Docker Compose, one-click templates and their helpers |
+| `n8n/` | The n8n community node `n8n-nodes-newspilot`, for the articles API (MIT licence) |
 | `docs/` | Guides and design documents |
 
 Everything a single site needs, including every quality gate, is open source. Subject-specific behaviour (sections,

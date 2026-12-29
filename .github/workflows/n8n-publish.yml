@@ -1,0 +1,41 @@
+# Publishes the n8n community node (n8n/) to npm with a provenance statement, which n8n requires for verified nodes.
+# Runs on a tag n8n-v<version> matching n8n/package.json (for example n8n-v0.1.0); engine releases use v* tags and
+# never start it. `npm run release` lints, builds and publishes in CI (n8n-node release).
+#
+# npm access, once: either Trusted Publishing on npmjs.com (package settings → Trusted publishers → GitHub Actions,
+# repository newspilot/newspilotai, workflow n8n-publish.yml), or an NPM_TOKEN repository secret (a granular token
+# that can publish n8n-nodes-newspilot). npm only offers Trusted Publishing for a package that exists, so the first
+# version needs the token.
+name: Publish n8n node
+
+on:
+  push:
+    tags: ["n8n-v*"]
+
+permissions:
+  contents: read
+  id-token: write # npm provenance (and Trusted Publishing)
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: n8n
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
+          cache-dependency-path: n8n/package-lock.json
+      - name: The tag matches the package version
+        run: |
+          want="n8n-v$(node -p "require('./package.json').version")"
+          [ "$GITHUB_REF_NAME" = "$want" ] || { echo "Tag $GITHUB_REF_NAME doesn't match $want"; exit 1; }
+      - run: npm ci
+      - name: Lint, build and publish with provenance
+        run: npm run release
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

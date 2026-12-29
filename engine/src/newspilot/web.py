@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The engine's small web process: `newspilot serve`.
 
-It answers Slack's button clicks at /slack/<site>/interactions, a health check at /healthz, and serves the built-in
-website (newspilot.website) on every other address, for the site whose domain the request is for. It needs a
-public HTTPS address so Slack can reach it (on Coolify and similar hosts, give the service a domain). It uses the
+It answers Slack's button clicks at /slack/<site>/interactions, a health check at /healthz, the read-only articles
+API at /api/v1 (newspilot.api), the admin panel at /admin, and serves the built-in website (newspilot.website) on
+every other address, for the site whose domain the request is for. It needs a public HTTPS address so Slack can
+reach it (on Coolify and similar hosts, give the service a domain). It uses the
 same environment variables as the worker.
 """
 
@@ -78,6 +79,7 @@ def create_app(
             )
         return Response(status_code=200, background=BackgroundTask(slack.follow_up, outcome, client_factory))
 
+    from newspilot import api
     from newspilot.admin.app import create_routes as admin_routes
     from newspilot.website.app import create_routes
 
@@ -85,6 +87,8 @@ def create_app(
         routes=[
             Route("/healthz", healthz, methods=["GET"]),
             Route("/slack/{site}/interactions", slack_interactions, methods=["POST"]),
+            # The read-only articles API, at /api/v1 on the site's own address (newspilot.api).
+            *api.routes(sessions),
             # The admin panel, at /admin on the site's own address.
             *admin_routes(sessions, store=store, slack_factory=client_factory, cms_factory=cms_factory, mailer=mailer),
             # The built-in website: every other address, for the site whose domain the request is for.

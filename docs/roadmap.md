@@ -46,8 +46,8 @@ article, and healthy search indexing with no manual actions.
 Bring-your-own keys checked on save; social repackaging; plugins for structured story templates;
 and a Helm chart if there is demand.
 
-CMS connectors (WordPress, Ghost, Webflow, a WordPress plugin), an articles API with SDKs, and webhooks are part of
-the hosted service, not this repository.
+CMS connectors (WordPress, Ghost, Webflow, a WordPress plugin) and webhooks are part of the hosted service, not this
+repository. The read-only articles API and its n8n node are here ([api.md](api.md)).
 
 ## Never
 

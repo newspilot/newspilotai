@@ -1,0 +1,29 @@
+# The n8n community node (n8n/): n8n's own lint and a build, on every change to it.
+name: n8n node
+
+on:
+  push:
+    branches: [main]
+    paths: ["n8n/**", ".github/workflows/n8n.yml"]
+  pull_request:
+    paths: ["n8n/**", ".github/workflows/n8n.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: n8n
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+          cache: npm
+          cache-dependency-path: n8n/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

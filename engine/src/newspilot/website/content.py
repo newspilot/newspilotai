@@ -40,7 +40,7 @@ STORY_FIELDS = (
     "author.expertise,author.credentials,author.previously"
 )
 PERSON_FIELDS = "id,name,slug,role,description,image,location,experience,alumni_of,expertise,credentials,previously"
-RESERVED = {"about", "admin", "author", "tag", "search", "legal", "media", "article", "feed.xml", "sitemap.xml",
+RESERVED = {"about", "admin", "api", "author", "tag", "search", "legal", "media", "article", "feed.xml", "sitemap.xml",
             "news-sitemap.xml", "robots.txt", "llms.txt", "healthz", "slack", "static", "favicon.ico",
             "newsletter"}  # fmt: skip
 

@@ -62,6 +62,7 @@ The panel looks like the earlier bot admin: a sidebar with grouped sections, and
 | Setup | Site & website | Site (name, language, publisher, contact); about; look (logo, colours, font); website (footer, IndexNow) |
 | Setup | Connections | Directus, Slack (with a "send a test message" button) and the website's domain |
 | Setup | AI & keys | The site's OpenRouter and Exa keys |
+| Setup | API (admins) | Keys for the read-only articles API: make one (shown once), see when each was last used, revoke ([api.md](api.md)) |
 | Setup | Models | The model for each step |
 | Setup | People | Who can sign in, their roles; add people, turn accounts off |
 | Setup | Advanced | Quality gate, originality limits, scouting |

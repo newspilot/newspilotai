@@ -1,0 +1,57 @@
+{
+  "name": "n8n-nodes-newspilot",
+  "version": "0.1.0",
+  "description": "n8n nodes for NewsPilot AI: start workflows when a self-hosted site publishes, updates or takes down an article, and read its published articles.",
+  "license": "MIT",
+  "homepage": "https://github.com/newspilot/newspilotai/tree/main/n8n#readme",
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "newspilot",
+    "news",
+    "articles",
+    "publishing"
+  ],
+  "author": {
+    "name": "NewsPilotAI",
+    "email": "hello@newspilotai.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/newspilot/newspilotai.git",
+    "directory": "n8n"
+  },
+  "scripts": {
+    "build": "n8n-node build",
+    "build:watch": "tsc --watch",
+    "dev": "n8n-node dev",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix",
+    "release": "n8n-node release",
+    "prepublishOnly": "n8n-node prerelease"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/NewsPilotApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/NewsPilot/NewsPilot.node.js",
+      "dist/nodes/NewsPilotTrigger/NewsPilotTrigger.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "1.7.4",
+    "eslint": "9.32.0",
+    "prettier": "3.6.2",
+    "release-it": "^21.1.0",
+    "typescript": "5.9.2"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  }
+}

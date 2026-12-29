@@ -3,9 +3,11 @@
 
 from newspilot.db.engine import make_engine, make_session_factory
 from newspilot.db.models import (
+    ApiKey,
     Approval,
     Article,
     ArticleCheck,
+    ArticleFeed,
     ArticleImage,
     ArticleImageState,
     ArticleLink,
@@ -39,6 +41,8 @@ __all__ = [
     "Article",
     "ArticlePublication",
     "ArticleCheck",
+    "ApiKey",
+    "ArticleFeed",
     "ArticleImage",
     "PanelUser",
     "PanelSession",
