@@ -3,6 +3,19 @@
 All notable changes to NewsPilot AI. Versions follow [semantic versioning](https://semver.org); while the version is
 0.x, a minor version may include breaking changes, and they are listed here.
 
+## 0.1.7
+
+- **Articles API (read-only):** `newspilot serve` now answers `/api/v1` on the site's address with the site's
+  published articles as JSON: the site, a list of articles, one article, and a changes feed (published, updated,
+  taken down) for automation tools. The JSON matches NewsPilot AI Cloud's API. Admins make and revoke keys in the
+  admin panel (**Setup → API**); a key is shown once, only its hash is kept, it can only read published articles, and
+  each key can make up to 1,200 requests an hour. See [docs/api.md](docs/api.md).
+- **n8n node:** `n8n-nodes-newspilot`, in the new `n8n/` folder, uses the API: a trigger for new or updated articles,
+  and actions to get the site, list articles and get one article.
+- **Database:** migration 0019 adds `api_keys` and `article_feed`, both with row-level security. Run
+  `newspilot db upgrade` (Docker Compose and the one-click templates run it on deploy).
+- A category can no longer use the slug `api`, which the API's addresses use.
+
 ## 0.1.6
 
 - **Clearer line edit:** the line-edit step now also cuts the sentence patterns that read as machine-written, not

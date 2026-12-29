@@ -29,11 +29,13 @@ from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
 from newspilot import (
+    api,
     audit,
     categories,
     config,
     directus,
     leads,
+    linking,
     newsletter,
     publish_mode,
     refresh,
@@ -151,7 +153,8 @@ NAV = [
                  ("/admin/newsletter", "Newsletter", "mail", True),
                  ("/admin/categories", "Categories & authors", "tag", False)]),
     ("Setup", [("/admin/site", "Site & website", "globe", True), ("/admin/connections", "Connections", "plug", True),
-               ("/admin/keys", "AI & keys", "key", True), ("/admin/models", "Models", "cpu", True),
+               ("/admin/keys", "AI & keys", "key", True), ("/admin/api", "API", "code", True),
+               ("/admin/models", "Models", "cpu", True),
                ("/admin/people", "People", "users", True), ("/admin/advanced", "Advanced", "shield", True)]),
 ]  # fmt: skip
 
@@ -736,6 +739,22 @@ def create_routes(
                 for p, label, purpose in KEY_PROVIDERS]  # fmt: skip
         return render("keys.html", request, signed, error=error, keys=keys)
 
+    def api_page(request, ctx, signed, form, error=None):
+        created = None
+        if form:
+            with tenant_session(sessions, ctx) as s:
+                if one(form, "action") == "create":
+                    row, created = api.create_key(s, one(form, "name"))
+                elif one(form, "action") == "revoke":
+                    api.revoke_key(s, uuid.UUID(one(form, "key")))
+                    return done(request, "revoked")
+                else:
+                    raise Refused("Unknown action.")
+        with tenant_session(sessions, ctx) as s:
+            keys, base = api.list_keys(s), linking.site_base(s, ctx.tenant_id)
+        return render("api.html", request, signed, error=error, keys=keys, created=created, max_keys=api.MAX_KEYS,
+                      base=f"{base}/api/v1" if base else "")  # fmt: skip
+
     def models_page(request, ctx, signed, form, error=None):
         if form:
             with tenant_session(sessions, ctx) as s:
@@ -803,6 +822,7 @@ def create_routes(
         *[Route(path, view(settings_page, admin=True), methods=both) for path in SETTINGS_PAGES],
         Route("/admin/connections", view(connections, admin=True), methods=both),
         Route("/admin/keys", view(keys_page, admin=True), methods=both),
+        Route("/admin/api", view(api_page, admin=True), methods=both),
         Route("/admin/models", view(models_page, admin=True), methods=both),
         Route("/admin/people", view(people, admin=True), methods=both),
     ]

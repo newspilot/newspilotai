@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% from "_icons.html" import card_head %}{% from "_page.html" import head, save %}{% block title %}API{% endblock %}
+{% block main %}
+{{ head("API", "A read-only API for automation tools such as n8n, and for your own apps: the site's published articles as JSON. A key can read published articles and nothing else; it can't approve or publish anything.") }}
+{% if created %}<section class="card" role="status">{{ card_head("check", "Your new key", "Copy it now: it isn't shown again. Keep it on a server or in your automation tool, never in a web page.") }}
+  <div class="card-body"><div class="field"><label for="newkey">API key</label><input id="newkey" type="text" value="{{ created }}" readonly onfocus="this.select()"></div></div></section>{% endif %}
+<section class="card">{{ card_head("code", "How to use it", base or "Set your website's domain first (Connections).") }}<div class="card-body">
+{% if base %}<p class="help">Send the key in a header: <code>Authorization: Bearer npk_...</code></p>
+<table><tbody>
+<tr><td><code>GET {{ base }}/site</code></td><td>The site: name, language, sections and authors.</td></tr>
+<tr><td><code>GET {{ base }}/articles?page=1&amp;limit=20</code></td><td>Published articles, newest first.</td></tr>
+<tr><td><code>GET {{ base }}/articles/&lt;id&gt;</code></td><td>One article.</td></tr>
+<tr><td><code>GET {{ base }}/changes?after=0</code></td><td>What was published, updated or taken down since a cursor, oldest first.</td></tr>
+</tbody></table>
+<p class="help">In n8n, install the community node <code>n8n-nodes-newspilot</code> and give it this site's address and a key. Up to 1,200 requests an hour per key.</p>{% else %}<p class="help">The API answers on your website's address, so it needs one.</p>{% endif %}
+</div></section>
+<section class="card">{{ card_head("key", "Keys", keys | length ~ " of " ~ max_keys) }}<div class="card-body" style="padding-top:4px">
+{% if keys %}<table><thead><tr><th>Name</th><th>Key</th><th>Made</th><th>Last used</th><th></th></tr></thead><tbody>
+{% for k in keys %}<tr><td><b>{{ k.name }}</b></td><td><code>{{ k.prefix }}…</code></td><td>{{ k.created_at | when("%Y-%m-%d") }}</td>
+  <td>{{ k.last_used_at | when("%Y-%m-%d %H:%M") if k.last_used_at else 'never' }}</td>
+  <td><form method="post">{% include "_csrf.html" %}<input type="hidden" name="action" value="revoke"><input type="hidden" name="key" value="{{ k.id }}"><button class="small danger">Revoke</button></form></td></tr>
+{% endfor %}</tbody></table>{% else %}<p class="help">No keys yet.</p>{% endif %}
+{% if saved == "revoked" %}<p class="saved" role="status">Revoked: requests with that key are refused from now on.</p>{% endif %}
+</div></section>
+<form class="card" method="post" style="max-width:640px">{% include "_csrf.html" %}<input type="hidden" name="action" value="create">
+  {{ card_head("key", "Make a key", "One per tool, so you can revoke one without stopping the others.") }}
+  <div class="card-body"><div class="field"><label for="kname">Name</label><input id="kname" type="text" name="name" maxlength="80" placeholder="n8n" required></div></div>
+  {{ save(saved, "create", label="Make key") }}
+</form>
+{% endblock %}

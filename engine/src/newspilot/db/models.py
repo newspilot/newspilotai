@@ -635,3 +635,33 @@ class NewsletterDelivery(Base):
                                                      primary_key=True)  # fmt: skip
     tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
     sent_at: Mapped[dt.datetime] = _now()
+
+
+class ApiKey(Base):
+    """A key for the site's read-only articles API (newspilot.api). Only its hash is kept (migration 0019)."""
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid())
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    prefix: Mapped[str] = mapped_column(String(16), nullable=False)
+    hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[dt.datetime] = _now()
+    last_used_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ArticleFeed(Base):
+    """Each article's last published state, and the number of its latest change (the API's changes feed)."""
+
+    __tablename__ = "article_feed"
+
+    article_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("articles.id"), primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id"), nullable=False)
+    fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
+    live: Mapped[bool] = mapped_column(nullable=False)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    seq: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    changed_at: Mapped[dt.datetime] = _now()

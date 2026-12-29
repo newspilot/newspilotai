@@ -1,0 +1,14 @@
+{
+	"node": "n8n-nodes-newspilot.newsPilot",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Marketing & Content"],
+	"resources": {
+		"credentialDocumentation": [
+			{ "url": "https://github.com/newspilot/newspilotai/blob/main/n8n/README.md#credentials" }
+		],
+		"primaryDocumentation": [
+			{ "url": "https://github.com/newspilot/newspilotai/blob/main/n8n/README.md" }
+		]
+	}
+}
