@@ -1,5 +1,5 @@
 # Publishes the n8n community node (n8n/) to npm with a provenance statement, which n8n requires for verified nodes.
-# Runs on a tag n8n-v<version> matching n8n/package.json (for example n8n-v0.1.0); engine releases use v* tags and
+# Runs on a tag n8n-v<version> matching n8n/package.json (for example n8n-v0.1.1); engine releases use v* tags and
 # never start it. `npm run release` lints, builds and publishes in CI (n8n-node release).
 #
 # npm access, once: either Trusted Publishing on npmjs.com (package settings → Trusted publishers → GitHub Actions,
