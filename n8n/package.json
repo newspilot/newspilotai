@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-newspilot",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "n8n nodes for NewsPilot AI: start workflows when a self-hosted site publishes, updates or takes down an article, and read its published articles.",
   "license": "MIT",
   "homepage": "https://github.com/newspilot/newspilotai/tree/main/n8n#readme",
@@ -31,8 +31,12 @@
     "prepublishOnly": "n8n-node prerelease"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/tsconfig.tsbuildinfo"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "n8n": {
     "n8nNodesApiVersion": 1,
     "strict": true,
